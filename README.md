@@ -139,4 +139,4 @@ The photograph control accepts PNG and JPEG, including those sequence images and
 - App Check is optional. It is not initialized, and model calls are not blocked, unless `VITE_FIREBASE_APPCHECK_SITE_KEY` is set.
 - A direct `generateContent` to `gemini-3.5-flash` from this workspace, with no App Check token, returned HTTP 200. The studio then installed “Chicane Navigation” from that model after BFS found a 19-step route. Invalid drafts are still rejected.
 - Recognition accuracy of Nano on the synthetic cards has not been measured. No accuracy number is claimed.
-- Nothing in this repo has been deployed.
+- The live app is https://kinetile-studio-2026.web.app.
