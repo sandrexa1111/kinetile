@@ -52,7 +52,9 @@ Paper cards are already how some training bays teach a sequence before anyone dr
 
 ## What it does
 
-You run the first experiment and watch Aisle Three fail. The repair search reports that two edits are not enough. The stress test of the shortest route reports 19 floors, 14 that still succeed, and 5 that do not, and it names the first rack that breaks the route. You can lay your own program, apply a repair when one exists, and stress the cards on the table.
+You run the first experiment and watch Aisle Three fail on card 6. The repair search finds one edit, card 5, Turn right → Turn left, after examining 2,710 programs. Applying it and stressing that program reports 19 floors, 14 that still succeed, and 5 that do not, and it names the first rack that breaks the route.
+
+A reviewer can also draw a floor without an account or a network: 5–9 columns and rows, click to place racks, set the start heading and the bay, and read “Solvable in N steps” or “Unreachable” from the same BFS the simulator uses. Save keeps the floor and the program in My lab (localStorage). Share copies a `#lab=` link; opening it validates the payload and loads it. Cards can be added from the palette, reordered by drag or arrow buttons, and driven from the keyboard. Export run report downloads JSON for the floor, program, trace, outcome, repair, and stress numbers. A three-step first-visit guide dismisses itself into localStorage. Nothing is behind a login.
 
 ## How we built it
 
@@ -64,7 +66,7 @@ On-device Chrome inference is easy to fake and wrong to fake. The image path has
 
 The public demo cannot offer a live Generate button to EEA users under the Gemini API terms, so the shipped build uses recorded responses and says so. `modelVersion` is on the raw HTTP body and is often missing from the Firebase SDK’s mapped response, so the UI does not pretend the requested id is the version.
 
-Aisle Three’s trainee program cannot be repaired in two edits. Showing “no repair” is the result. It is not a missing feature.
+The original four-card early turn on Aisle Three still has no repair inside two edits. The default trainee is a wrong turn that the same search repairs in one edit. Both results come from the search.
 
 ## Accomplishments
 

@@ -6,6 +6,18 @@ KINETILE is a laboratory for a warehouse vehicle that is programmed with paper c
 
 Photographs are read on this computer with Gemini Nano through Firebase AI Logic, and only on this computer. Nano recognition on the synthetic cards is still pending verification. No accuracy number is claimed. The vehicle’s motion, the repair search, and the stress test are ordinary deterministic code.
 
+## Try it in 60 seconds
+
+No login. The public demo is [https://kinetile-studio-2026.web.app](https://kinetile-studio-2026.web.app). Locally, `npm run dev` or `npm run preview` serves [http://localhost:4317](http://localhost:4317).
+
+1. **Run your first experiment.** Aisle Three stops on card 6. The search reports a verified repair of 1 edit (card 5, Turn right → Turn left, 2,710 programs). Apply it, then stress the program on the table: 19 tested, 14 pass, 5 fail.
+2. **New floor.** Pick 5–9 columns and rows, click cells to toggle racks, set the start and its heading, and set the bay. The editor says “Solvable in N steps” or “Unreachable”. Save. It is stored in **My lab** on this computer and works with the network off.
+3. **Share.** The Share button copies a `#lab=` link for the floor and the program. Opening that link loads it after the same validator runs again. Save to My lab, Open, and Delete stay in the browser.
+4. **Cards without paper.** Tap the command chips, drag a card, or use the arrow buttons. Keys: F, L, R, B, P, D, Enter to run, Backspace to delete, arrows to move the selected card.
+5. **Export run report.** Downloads a JSON file with the floor, the program, the trace, the outcome, the repair, and the stress numbers.
+
+A three-step guide (Load sample → Run → Repair / Stress) sits on the first visit. Dismiss it once. It is not behind an account.
+
 ## Run locally
 
 Chrome’s on-device model is available on `http://localhost`. Use that host, not a raw IP address.
@@ -132,6 +144,6 @@ The photograph control accepts PNG and JPEG, including those sequence images and
 - App Check initializes with the Enterprise site key. On localhost the token exchange fails until `VITE_APPCHECK_DEBUG=true` and the printed debug token is registered. Enforcement of App Check is controlled in the Firebase console.
 - The public demo does not call Cloud Gemini. Recorded missions are prior responses, checked again locally. Enable live generation only with `VITE_CLOUD_LIVE=true`.
 - The Firebase JS SDK’s mapped response often drops `modelVersion`. The recorded Open Corridor entry has it because it was read from the raw HTTP body. A live call reports the field only when it is present.
-- A verified repair is a program the simulator can finish after one or two card edits. Aisle Three’s trainee cannot be repaired inside that budget. The search cap is 25,000 simulations; this floor finishes well under it.
+- A verified repair is a program the simulator can finish after one or two card edits. The Aisle Three trainee is repaired in one edit. A shorter four-card early turn on that floor still has no repair inside two edits. The search cap is 25,000 simulations.
 - Recognition accuracy of Nano on the synthetic cards has not been measured. No accuracy number is claimed.
 - The hosting config points at https://kinetile-studio-2026.web.app. This session did not deploy.

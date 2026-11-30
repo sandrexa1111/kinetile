@@ -310,6 +310,35 @@ p { margin: 0; }
 .trace th, .trace td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 details.panel summary { cursor: pointer; font-weight: 650; }
 
+.guide {
+  display: flex; gap: 16px; align-items: center; justify-content: space-between;
+  max-width: 1480px; margin: 8px auto 0; padding: 12px 16px;
+  background: #fff; border: 1px solid var(--line); border-radius: 16px;
+}
+.guide ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding-left: 18px; }
+.guide li { color: var(--muted); font-size: 0.88rem; }
+.guide strong { color: var(--ink); }
+.share-warn { max-width: 1480px; margin: 8px auto 0; }
+.editor { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.editor-sizes { display: flex; gap: 8px; }
+.editor-sizes label { display: grid; gap: 4px; font-size: 0.78rem; color: var(--muted); }
+.editor-sizes select { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 6px 8px; }
+.editor-grid { display: grid; gap: 3px; }
+.cell-btn {
+  aspect-ratio: 1; border: 1px solid var(--line); background: #fffdf8; border-radius: 6px;
+  font-size: 0.68rem; font-weight: 700; padding: 0;
+}
+.cell-btn.rack { background: #2a2622; color: #fff; }
+.cell-btn.start { box-shadow: inset 0 0 0 2px var(--orange); }
+.cell-btn.bay { box-shadow: inset 0 0 0 2px var(--teal); color: var(--teal); }
+.editor-status { font-weight: 700; }
+.editor-status.ok { color: var(--teal); }
+.editor-status.bad { color: var(--danger); }
+.my-lab h3 { margin-top: 12px; }
+.tile-moves { display: flex; justify-content: space-between; padding: 0 6px 6px; }
+.tile-moves button { border: 0; background: transparent; color: var(--muted); padding: 0 4px; }
+.tile-moves button:disabled { opacity: 0.3; }
+
 @media (max-width: 1100px) {
   .topbar, .shell { grid-template-columns: 1fr; padding-left: 14px; padding-right: 14px; }
   .floor { min-height: 0; }
@@ -318,6 +347,8 @@ details.panel summary { cursor: pointer; font-weight: 650; }
   .desk { order: 3; }
   .steps { flex-wrap: wrap; }
   .compare-grid { grid-template-columns: 1fr; }
+  .guide { flex-direction: column; align-items: stretch; }
+  .guide ol { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   .robot, .agv { transition: none; animation: none; }

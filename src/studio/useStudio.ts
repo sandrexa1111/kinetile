@@ -6,6 +6,7 @@ import { recognizeCards } from "../ai/recognize.ts";
 import { shortestPath } from "../domain/bfs.ts";
 import { compareAttempts, type AttemptSnapshot, type Comparison } from "../domain/compare.ts";
 import { FIXTURE_SEQUENCES, type FixtureSequence } from "../domain/fixtures.ts";
+import { decodeShare, readLabs, removeLab, upsertLab, writeLabs, type SavedLab } from "../domain/lab.ts";
 import { SEEDED_MISSIONS } from "../domain/missions.ts";
 import { RECORDED_MISSIONS, type RecordedMission } from "../domain/recordedMissions.ts";
 import { initialState } from "../domain/motion.ts";
@@ -77,6 +78,45 @@ function fromParsed(tile: ParsedTile): StudioTile {
   };
 }
 
+interface BootState {
+  mission: Mission;
+  missionSource: InferenceSource;
+  missionDetail: string;
+  tiles: StudioTile[];
+  sequenceDetail: string;
+  shareError: string | null;
+}
+
+function readBoot(): BootState {
+  const fallback: BootState = {
+    mission: SEEDED_MISSIONS[0],
+    missionSource: "built-in",
+    missionDetail: "Shipped with the studio. No model call.",
+    tiles: [],
+    sequenceDetail: "No program on the table yet.",
+    shareError: null,
+  };
+  if (typeof window === "undefined" || !window.location.hash.startsWith("#lab=")) return fallback;
+  const decoded = decodeShare(window.location.hash);
+  if (!decoded.ok) return { ...fallback, shareError: decoded.error };
+  return {
+    mission: decoded.mission,
+    missionSource: "manual",
+    missionDetail: "Opened from a shared link. Checked again in this browser.",
+    tiles: decoded.program.map((command) => handTile(command, "From a shared link.")),
+    sequenceDetail: "Program from a shared link.",
+    shareError: null,
+  };
+}
+
+function browserStore(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 function commandsOf(tiles: StudioTile[]): Array<Command | null> {
   return tiles.map((tile) => (tile.command && tile.status !== "ambiguous" && tile.status !== "unreadable" ? tile.command : null));
 }
@@ -88,13 +128,20 @@ export function poseAt(mission: Mission, result: RunResult | null, cursor: numbe
 
 export function useStudio() {
   const backend = useMemo<StudioBackend>(() => readStudioBackend(envRecord()), []);
-  const [mission, setMission] = useState<Mission>(SEEDED_MISSIONS[0]);
-  const [missionSource, setMissionSource] = useState<InferenceSource>("built-in");
-  const [missionDetail, setMissionDetail] = useState("Shipped with the studio. No model call.");
+  const [boot] = useState(readBoot);
+  const [mission, setMission] = useState<Mission>(boot.mission);
+  const [missionSource, setMissionSource] = useState<InferenceSource>(boot.missionSource);
+  const [missionDetail, setMissionDetail] = useState(boot.missionDetail);
   const [customMission, setCustomMission] = useState<Mission | null>(null);
-  const [tiles, setTiles] = useState<StudioTile[]>([]);
+  const [tiles, setTiles] = useState<StudioTile[]>(boot.tiles);
   const [sequenceSource, setSequenceSource] = useState<InferenceSource>("manual");
-  const [sequenceDetail, setSequenceDetail] = useState("No program on the table yet.");
+  const [sequenceDetail, setSequenceDetail] = useState(boot.sequenceDetail);
+  const [shareError, setShareError] = useState<string | null>(boot.shareError);
+  const [labs, setLabs] = useState<SavedLab[]>(() => {
+    const store = browserStore();
+    return store ? readLabs(store) : [];
+  });
+  const [labNote, setLabNote] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [result, setResult] = useState<RunResult | null>(null);
   const [cursor, setCursor] = useState(0);
@@ -149,22 +196,6 @@ export function useStudio() {
     const timer = window.setTimeout(() => setCursor((value) => value + 1), reduce ? 0 : 460);
     return () => window.clearTimeout(timer);
   }, [playing, cursor, result]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
-      if ((event.key === "Delete" || event.key === "Backspace") && selectedId) {
-        event.preventDefault();
-        setTiles((current) => current.filter((tile) => tile.id !== selectedId));
-        setSequenceSource("manual");
-        setSequenceDetail("Edited by hand. The program on the table is manual.");
-        setSelectedId(null);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [selectedId]);
 
   const clearRun = useCallback(() => {
     setResult(null);
@@ -266,6 +297,94 @@ export function useStudio() {
     },
     [markManual],
   );
+
+  const moveTile = useCallback(
+    (id: string, direction: -1 | 1) => {
+      setTiles((current) => {
+        const from = current.findIndex((tile) => tile.id === id);
+        const to = from + direction;
+        if (from < 0 || to < 0 || to >= current.length) return current;
+        const next = [...current];
+        const [moved] = next.splice(from, 1);
+        if (!moved) return current;
+        next.splice(to, 0, moved);
+        return next;
+      });
+      markManual("Reordered by hand. The program on the table is manual.");
+    },
+    [markManual],
+  );
+
+  const installFloor = useCallback(
+    (next: Mission) => {
+      chooseMission(next, "manual", "Drawn in the floor editor. BFS checked it in this browser.");
+      replaceTiles([], "manual", "New floor. The table is clear.");
+      const entry: SavedLab = {
+        id: next.id,
+        title: next.title,
+        savedAt: new Date().toISOString(),
+        mission: next,
+        program: [],
+      };
+      setLabs((current) => {
+        const saved = upsertLab(current, entry);
+        const store = browserStore();
+        if (store) writeLabs(store, saved);
+        return saved;
+      });
+      setLabNote("Saved in My lab on this computer.");
+    },
+    [chooseMission, replaceTiles],
+  );
+
+  const saveCurrentLab = useCallback(() => {
+    const program: Command[] = [];
+    for (const tile of tiles) {
+      if (!tile.command || tile.status === "ambiguous" || tile.status === "unreadable") {
+        setLabNote("Replace unreadable cards before saving.");
+        return;
+      }
+      program.push(tile.command);
+    }
+    const entry: SavedLab = {
+      id: mission.id.startsWith("custom-") || mission.id.startsWith("saved-") ? mission.id : `saved-${mission.id}`,
+      title: mission.title,
+      savedAt: new Date().toISOString(),
+      mission,
+      program,
+    };
+    setLabs((current) => {
+      const saved = upsertLab(current, entry);
+      const store = browserStore();
+      if (store) writeLabs(store, saved);
+      return saved;
+    });
+    setLabNote("Saved in My lab on this computer.");
+  }, [mission, tiles]);
+
+  const openLab = useCallback(
+    (id: string) => {
+      const lab = labs.find((item) => item.id === id);
+      if (!lab) return;
+      chooseMission(lab.mission, "manual", "Opened from My lab on this computer.");
+      replaceTiles(
+        lab.program.map((command) => handTile(command, "Saved in My lab.")),
+        "manual",
+        "Program saved in My lab.",
+      );
+      setLabNote(null);
+    },
+    [chooseMission, labs, replaceTiles],
+  );
+
+  const deleteSavedLab = useCallback((id: string) => {
+    setLabs((current) => {
+      const next = removeLab(current, id);
+      const store = browserStore();
+      if (store) writeLabs(store, next);
+      return next;
+    });
+  }, []);
 
   const run = useCallback(() => {
     const commands = commandsOf(tiles);
@@ -509,6 +628,71 @@ export function useStudio() {
     void probeOnDeviceCapability().then(setCapability);
   }, []);
 
+  useEffect(() => {
+    const applyHash = () => {
+      const hash = window.location.hash;
+      if (!hash.startsWith("#lab=")) return;
+      const decoded = decodeShare(hash);
+      if (!decoded.ok) {
+        setShareError(decoded.error);
+        return;
+      }
+      setShareError(null);
+      chooseMission(decoded.mission, "manual", "Opened from a shared link. Checked again in this browser.");
+      replaceTiles(
+        decoded.program.map((command) => handTile(command, "From a shared link.")),
+        "manual",
+        "Program from a shared link.",
+      );
+    };
+    window.addEventListener("hashchange", applyHash);
+    return () => window.removeEventListener("hashchange", applyHash);
+  }, [chooseMission, replaceTiles]);
+
+  useEffect(() => {
+    const shortcuts: Record<string, Command> = {
+      f: "forward",
+      l: "turn_left",
+      r: "turn_right",
+      b: "reverse",
+      p: "pick",
+      d: "drop",
+    };
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+      const typed = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      const command = shortcuts[typed];
+      if (command) {
+        event.preventDefault();
+        addCommand(command);
+        return;
+      }
+      if (event.key === "Enter") {
+        if (target && (target.tagName === "BUTTON" || target.tagName === "A" || target.tagName === "SUMMARY")) return;
+        event.preventDefault();
+        run();
+        return;
+      }
+      if (event.key === "Backspace" || event.key === "Delete") {
+        event.preventDefault();
+        if (selectedId) {
+          removeTile(selectedId);
+          return;
+        }
+        setTiles((current) => current.slice(0, -1));
+        markManual("Edited by hand. The program on the table is manual.");
+        return;
+      }
+      if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && selectedId) {
+        event.preventDefault();
+        moveTile(selectedId, event.key === "ArrowLeft" ? -1 : 1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [addCommand, markManual, moveTile, removeTile, run, selectedId]);
+
   return {
     backend,
     mission,
@@ -557,6 +741,14 @@ export function useStudio() {
     trainerRequest,
     setTrainerRequest,
     chooseMission,
+    labs,
+    labNote,
+    shareError,
+    saveCurrentLab,
+    installFloor,
+    openLab,
+    deleteSavedLab,
+    moveTile,
     loadTrainee,
     loadPlanner,
     addCommand,
