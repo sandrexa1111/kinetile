@@ -32,7 +32,7 @@ The session is Program → Failure → Diagnosis → Verified Repair → Stress 
 getAI(app, { backend: new GoogleAIBackend(), useLimitedUseAppCheckTokens: false })
 ```
 
-App Check uses reCAPTCHA Enterprise. The public site key is the default (`VITE_RECAPTCHA_SITE_KEY` overrides it). `ReCaptchaEnterpriseProvider` is initialized before `getAI`, with token refresh on. The header says whether a token was obtained or the exchange failed. The token is never shown. Localhost does not validate the key; `VITE_APPCHECK_DEBUG=true` only sets `self.FIREBASE_APPCHECK_DEBUG_TOKEN = true`. No debug token is shipped. Enforcement is a console switch after deploy, not something this build turns on.
+App Check uses reCAPTCHA Enterprise. The public site key is the default (`VITE_RECAPTCHA_SITE_KEY` overrides it). `ReCaptchaEnterpriseProvider` is initialized before `getAI`, with token refresh on. The header says whether a token was obtained or the exchange failed. The token is never shown. Localhost does not validate the key; `VITE_APPCHECK_DEBUG=true` only sets `self.FIREBASE_APPCHECK_DEBUG_TOKEN = true`. No debug token is shipped. App Check enforcement is ON for Firebase AI Logic on this project: a direct request without a token now returns HTTP 401 "Firebase App Check token is invalid" (checked 2026-11-30 22:42 EET).
 
 ### Recorded missions, and the EEA flag
 
@@ -42,7 +42,7 @@ The note on that desk is: “Live cloud generation is disabled on this public de
 
 The catalog holds Open Corridor, from a `gemini-4-hydrogen` `generateContent` that returned HTTP 200 on 2026-11-30T20:16:17Z. `modelVersion` in that body is `gemini-4-hydrogen`. Response id `iNkNa8f9I8TH-sAPjL_1gA0`. Local BFS length 9. An earlier studio floor, Chicane Navigation, was not kept as JSON, so it is not presented as a recorded mission.
 
-Set `VITE_CLOUD_LIVE=true` to call the cloud. The order is `gemini-4-hydrogen`, then `gemini-3.5-flash`. `gemini-3.8-flash` runs only after the last of those returns HTTP 5xx. A 404 or 429 does not switch to it. The UI and the console report response `modelVersion` when it is present and say when the SDK left it out.
+Set `VITE_CLOUD_LIVE=true` to call the cloud. The order is `gemini-4-neon` (requires the Blaze plan; on this free-tier project it returns 429/403 and the studio says "Neon unavailable on this project (requires Blaze)"), then `gemini-4-hydrogen`, then `gemini-3.5-flash`. No Neon output is claimed. `gemini-3.8-flash` runs only after the last of those returns HTTP 5xx. A 404 or 429 does not switch to it. The UI and the console report response `modelVersion` when it is present and say when the SDK left it out.
 
 On-device Nano is unchanged by this flag.
 
