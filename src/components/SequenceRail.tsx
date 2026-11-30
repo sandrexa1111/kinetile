@@ -110,7 +110,8 @@ export function SequenceRail({
           ))}
         </div>
       )}
-      <h3>Execution</h3>
+      <details className="trace-fold">
+        <summary>Execution trace</summary>
       {result && result.steps.length > 0 ? (
         <ol className="timeline">
           {result.steps.map((step) => (
@@ -130,6 +131,7 @@ export function SequenceRail({
       ) : (
         <p className="quiet">Run the floor and each card lands here, including the one that fails.</p>
       )}
+      </details>
     </section>
   );
 }

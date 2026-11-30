@@ -16,6 +16,7 @@ export function Floor({
   failedRun = null,
   repairedRun = null,
   divergeIndex = null,
+  traceKind = null,
 }: {
   mission: Mission;
   pose: RobotState;
@@ -30,6 +31,7 @@ export function Floor({
   failedRun?: RunResult | null;
   repairedRun?: RunResult | null;
   divergeIndex?: number | null;
+  traceKind?: "repair" | "bfs" | null;
 }) {
   const active = result && cursor > 0 ? result.steps[cursor - 1] : null;
   const visited = new Set<string>([`${mission.start.x},${mission.start.y}`]);
@@ -105,7 +107,7 @@ export function Floor({
         <span><i className="swatch carton" /> Crate</span>
         <span><i className="swatch vehicle" /> Vehicle</span>
         <span><i className="swatch fail-line" /> Failed trace</span>
-        <span><i className="swatch fix-line" /> Repaired trace</span>
+        <span><i className="swatch fix-line" /> {traceKind === "bfs" ? "Shortest route (BFS)" : "Repaired trace"}</span>
       </div>
       {failedRun || repairedRun ? (
         <label className="scrub">
@@ -121,11 +123,16 @@ export function Floor({
       ) : null}
       <div className="controls">
         <button type="button" className="btn primary experiment" onClick={onExperiment}>Run your first experiment</button>
-        <button type="button" className="btn" onClick={onRun}>Run the floor</button>
-        <button type="button" className="btn" onClick={onStep}>Step</button>
-        <button type="button" className="btn" onClick={onReplay} disabled={!result}>Replay</button>
-        <button type="button" className="btn ghost" onClick={onReset} disabled={!result}>Back to start</button>
       </div>
+      <details className="more-controls">
+        <summary>Step, replay, reset</summary>
+        <div className="controls">
+          <button type="button" className="btn" onClick={onRun}>Run the floor</button>
+          <button type="button" className="btn" onClick={onStep}>Step</button>
+          <button type="button" className="btn" onClick={onReplay} disabled={!result}>Replay</button>
+          <button type="button" className="btn ghost" onClick={onReset} disabled={!result}>Back to start</button>
+        </div>
+      </details>
     </section>
   );
 }

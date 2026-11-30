@@ -136,7 +136,7 @@ describe("simulator", () => {
     );
     expect(comparison).not.toBeNull();
     expect(comparison?.corrected).toBe(true);
-    expect(comparison?.firstDivergence).toBe(2);
+    expect(comparison?.firstDivergence).toBe(4);
     expect(compareAttempts(
       { commands: plan.commands, result: fixedRun, source: "manual", label: "Planner" },
       { commands: plan.commands, result: fixedRun, source: "manual", label: "Again" },

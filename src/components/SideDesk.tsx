@@ -1,4 +1,4 @@
-import { EEA_CLOUD_NOTE, FALLBACK_CLOUD_MODEL, HYDROGEN_CLOUD_MODEL, sourceBadge, type AppCheckConfig } from "../ai/policy.ts";
+import { EEA_CLOUD_NOTE, FALLBACK_CLOUD_MODEL, HYDROGEN_CLOUD_MODEL, NEON_CLOUD_MODEL, sourceBadge, type AppCheckConfig } from "../ai/policy.ts";
 import { RECORDED_MISSIONS, type RecordedMission } from "../domain/recordedMissions.ts";
 import { FIXTURE_CARDS, FIXTURE_PROVENANCE } from "../domain/fixtures.ts";
 import { SEEDED_MISSIONS } from "../domain/missions.ts";
@@ -126,7 +126,7 @@ export function SideDesk({
             <p className="eyebrow">New floor</p>
             <h2>Ask Cloud Gemini</h2>
             <p className="quiet">
-              Live order is {HYDROGEN_CLOUD_MODEL}, then {cloudModel}. {FALLBACK_CLOUD_MODEL} is asked only after the last of those returns a server error. The reply must be JSON. The panel reports response modelVersion when the SDK includes it.
+              Live order is {NEON_CLOUD_MODEL}, then {HYDROGEN_CLOUD_MODEL}, then {cloudModel}. A 429 or 403 from Neon falls through and says Neon needs Blaze. {FALLBACK_CLOUD_MODEL} is asked only after the last candidate returns a server error. The panel shows response modelVersion, and only names Neon when that field says so.
             </p>
           </>
         ) : (

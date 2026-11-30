@@ -1,4 +1,4 @@
-import { HYDROGEN_CLOUD_MODEL, sourceBadge } from "./ai/policy.ts";
+import { HYDROGEN_CLOUD_MODEL, NEON_CLOUD_MODEL, sourceBadge } from "./ai/policy.ts";
 import { ComparisonPanel } from "./components/ComparisonPanel.tsx";
 import { Floor } from "./components/Floor.tsx";
 import { LabPanel } from "./components/LabPanel.tsx";
@@ -10,6 +10,9 @@ export default function App() {
   const studio = useStudio();
   const nano = sourceBadge("on-device-nano");
   const cloud = sourceBadge("cloud-gemini");
+  const phase = studio.result ? 3 : studio.tiles.length > 0 ? 2 : 1;
+  const corrected = studio.repair?.found ? studio.repair.result : studio.bfsRun;
+  const traceKind = studio.repair?.found ? "repair" : studio.bfsRun ? "bfs" : null;
   return (
     <div className="app">
       <header className="topbar">
@@ -18,11 +21,12 @@ export default function App() {
           <h1>KINETILE</h1>
           <p className="lede">Program reality. Simulate possibilities.</p>
         </div>
-        <ol className="steps">
-          <li><span>1</span> Program</li>
-          <li><span>2</span> Failure</li>
-          <li><span>3</span> Repair</li>
-          <li><span>4</span> Stress test</li>
+        <ol className="steps" aria-label="Load, run, repair">
+          {["Load", "Run", "Repair"].map((label, index) => (
+            <li key={label} className={phase === index + 1 ? "now" : phase > index + 1 ? "done" : ""}>
+              <span>{index + 1}</span> {label}
+            </li>
+          ))}
         </ol>
         <div className="pills">
           <p className={studio.capability?.multimodalReady ? "pill ready" : "pill"} title={nano.detail}>
@@ -31,13 +35,13 @@ export default function App() {
           </p>
           <p className="pill" title={cloud.detail}>
             <strong>Cloud</strong>
-            {studio.missionSource === "recorded" && studio.answeredModel
-              ? `Recorded · modelVersion ${studio.answeredModel}`
-              : studio.missionSource === "cloud-gemini" && studio.answeredModel
-                ? `Answered by ${studio.answeredModel}`
+            {studio.cloudNotice
+              ? studio.cloudNotice
+              : studio.modelVersion
+                ? `modelVersion ${studio.modelVersion}`
                 : studio.backend.cloudLive
-                  ? `${HYDROGEN_CLOUD_MODEL}, then ${studio.backend.cloudModel}`
-                  : `Recorded missions. Live generation is off.`}
+                  ? `${NEON_CLOUD_MODEL}, then ${HYDROGEN_CLOUD_MODEL}`
+                  : "Recorded missions"}
           </p>
           <p
             className={studio.appCheckStatus?.phase === "token obtained" ? "pill ready" : "pill"}
@@ -49,8 +53,7 @@ export default function App() {
           <p className="pill" title={studio.missionDetail}>
             <strong>Floor</strong>
             {sourceBadge(studio.missionSource).label}
-            {studio.missionSource === "cloud-gemini" && studio.answeredModel ? ` · ${studio.answeredModel}` : ""}
-            {studio.missionSource === "recorded" && studio.answeredModel ? ` · ${studio.answeredModel}` : ""}
+            {studio.modelVersion ? ` · ${studio.modelVersion}` : ""}
           </p>
         </div>
       </header>
@@ -102,8 +105,9 @@ export default function App() {
             onReset={studio.resetView}
             onExperiment={studio.runExperiment}
             failedRun={studio.failedRun}
-            repairedRun={studio.repairedRun}
+            repairedRun={corrected}
             divergeIndex={studio.divergeIndex}
+            traceKind={traceKind}
           />
           <LabPanel
             mission={studio.mission}
@@ -114,8 +118,10 @@ export default function App() {
             stressSubject={studio.stressSubject}
             onApplyRepair={studio.applyRepair}
             onStress={studio.runStress}
+            onUseRoute={studio.useShortestRoute}
+            routeActive={traceKind === "bfs"}
           />
-          <ComparisonPanel comparison={studio.comparison} />
+          {studio.comparison ? <ComparisonPanel comparison={studio.comparison} /> : null}
         </div>
         <SequenceRail
           tiles={studio.tiles}

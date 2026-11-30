@@ -2,7 +2,7 @@
 
 Recorded 2026-11-30. Command: `npm test` (`vitest run`). Vitest 5.1.2.
 
-**59 passed, 0 failed, 10 files.**
+**62 passed, 0 failed, 10 files.**
 
 These tests check the simulator, collision pinpointing, mission validation, BFS, the card parser, verified repair, single-rack stress, the photograph path’s refusal to call the cloud, App Check init, the EEA cloud flag, live model order, `modelVersion`, and the recorded mission catalog. They do not measure Gemini Nano recognition accuracy. That needs a real on-device run and is still pending. No accuracy number is invented here.
 
@@ -10,16 +10,16 @@ These tests check the simulator, collision pinpointing, mission validation, BFS,
 
 ```
 Test Files  10 passed (10)
-     Tests  59 passed (59)
+     Tests  62 passed (62)
 ```
 
 Files: `simulator.test.ts`, `repair.test.ts`, `stress.test.ts`, `validate.test.ts`, `parser.test.ts`, `inference.test.ts`, `cloudFallback.test.ts`, `cloudLive.test.ts`, `recordedMissions.test.ts`, `appCheckGuard.test.ts`.
 
 ## Repair, ghost, and stress
 
-- **Verified repair** is implemented and tested. First Bay’s trainee: 1 edit, replace index 1 forward → reverse, program `[forward, reverse, forward, forward, forward]`, label `Verified repair (1 edit, exhaustive within ≤2 edits)`, optimal length 3, excess 2, simulator outcome success. Aisle Three’s trainee: found false, exhaustive true, label `No verified repair within 2 edits. The search was exhaustive.`
+- **Verified repair** is implemented and tested. First Bay’s trainee: 1 edit, replace index 1 forward → reverse. Aisle Three’s trainee turns the wrong way and is repaired by 1 edit, card 5, turn right → turn left. The four-card early turn on the same floor is still an exhaustive miss.
 - **Ghost overlay** draws in `Floor` when a failed run (and, when a repair exists, a repaired run) is passed in. The first experiment passes the Aisle Three failure. There is no repaired polyline on that floor because the search found none.
-- **Stress** is implemented and tested. A program that does not succeed returns tested 0, pass 0, fail 0. The hand-checked lane fixture names cell (1, 1). The default experiment stresses the Aisle Three shortest route: tested 19, pass 14, fail 5, first counterexample cell (4, 2), failing index 5.
+- **Stress** is implemented and tested. A program that does not succeed returns tested 0, pass 0, fail 0. The default experiment stresses the verified repair on Aisle Three: tested 19, pass 14, fail 5, first counterexample cell (4, 2), failing index 5.
 
 ## What else is covered
 

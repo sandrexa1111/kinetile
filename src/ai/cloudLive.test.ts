@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { generateWithCandidates, readModelVersion } from "./cloudFallback.ts";
-import { EEA_CLOUD_NOTE, liveModelCandidates, readCloudLive } from "./policy.ts";
+import { EEA_CLOUD_NOTE, NEON_UNAVAILABLE_NOTE, liveModelCandidates, neonAnswered, readCloudLive } from "./policy.ts";
 
 describe("EEA cloud flag", () => {
   it("is off unless VITE_CLOUD_LIVE is exactly true", () => {
@@ -16,12 +16,8 @@ describe("EEA cloud flag", () => {
     );
   });
 
-  it("tries gemini-4-hydrogen before gemini-3.5-flash", () => {
-    expect(liveModelCandidates({})).toEqual(["gemini-4-hydrogen", "gemini-3.5-flash"]);
-    expect(liveModelCandidates({ VITE_GEMINI_CLOUD_MODEL: "gemini-3.5-flash" })).toEqual([
-      "gemini-4-hydrogen",
-      "gemini-3.5-flash",
-    ]);
+  it("tries neon, then hydrogen, then gemini-3.5-flash", () => {
+    expect(liveModelCandidates({})).toEqual(["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.5-flash"]);
   });
 });
 
@@ -56,6 +52,30 @@ describe("live candidate order", () => {
     expect(call.mock.calls.map((args) => args[0])).toEqual(["gemini-4-hydrogen", "gemini-3.5-flash", "gemini-3.8-flash"]);
     expect(answered.model).toBe("gemini-3.8-flash");
     expect(answered.modelVersion).toBeNull();
+  });
+});
+
+describe("neon quota", () => {
+  it("falls through on 429 or 403 and names the Blaze limit", async () => {
+    const call = vi.fn(async (model: string) => {
+      if (model === "gemini-4-neon") throw Object.assign(new Error("429"), { status: 429 });
+      if (model === "gemini-4-hydrogen") throw Object.assign(new Error("500"), { status: 500 });
+      return { text: "{}", inferenceSource: "in_cloud", modelVersion: "gemini-3.5-flash" };
+    });
+    const answered = await generateWithCandidates(["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.5-flash"], call);
+    expect(answered.notices).toEqual([NEON_UNAVAILABLE_NOTE]);
+    expect(answered.modelVersion).toBe("gemini-3.5-flash");
+    expect(neonAnswered(answered.modelVersion)).toBe(false);
+    expect(answered.model).not.toContain("neon");
+  });
+
+  it("does not claim Neon answered unless modelVersion says so", async () => {
+    const call = vi.fn(async () => ({ text: "{}", inferenceSource: "in_cloud", modelVersion: null }));
+    const answered = await generateWithCandidates(["gemini-4-neon"], call);
+    expect(answered.modelVersion).toBeNull();
+    expect(answered.model).toBe("");
+    expect(neonAnswered(answered.modelVersion)).toBe(false);
+    expect(neonAnswered("gemini-4-neon")).toBe(true);
   });
 });
 
