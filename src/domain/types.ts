@@ -72,7 +72,7 @@ export interface RunResult {
 
 export type TileReadStatus = "recognized" | "uncertain" | "unreadable" | "ambiguous";
 
-export type InferenceSource = "on-device-nano" | "cloud-gemini" | "manual" | "built-in";
+export type InferenceSource = "on-device-nano" | "cloud-gemini" | "recorded" | "manual" | "built-in";
 
 export interface ParsedTile {
   index: number;

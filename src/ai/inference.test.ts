@@ -57,6 +57,7 @@ describe("inference policy", () => {
     expect(sourceBadge("on-device-nano").label).toBe("On-device Nano");
     expect(sourceBadge("cloud-gemini").label).toBe("Cloud Gemini");
     expect(sourceBadge("manual").label).toBe("Manual");
+    expect(sourceBadge("recorded").label).toBe("Recorded");
     expect(sourceBadge("built-in").label).toBe("Built-in");
     expect(acceptImageInference(SOURCE_IN_CLOUD).accept).toBe(false);
     expect(acceptImageInference("IN_CLOUD").accept).toBe(false);
@@ -84,16 +85,11 @@ describe("inference policy", () => {
     expect(overridden.overridden).toEqual(["VITE_FIREBASE_PROJECT_ID"]);
   });
 
-  it("leaves App Check off, and does not block, unless a site key is set", () => {
-    const off = readAppCheck({});
-    expect(off.active).toBe(false);
-    expect(off.siteKey).toBeNull();
-    const tokenOnly = readAppCheck({ VITE_FIREBASE_APPCHECK_DEBUG_TOKEN: "local-token" });
-    expect(tokenOnly.active).toBe(false);
-    expect(tokenOnly.siteKey).toBeNull();
-    const on = readAppCheck({ VITE_FIREBASE_APPCHECK_SITE_KEY: "site-key" });
-    expect(on.active).toBe(true);
-    expect(on.siteKey).toBe("site-key");
+  it("uses the Enterprise site key by default and lets an override replace it", () => {
+    expect(readAppCheck({}).active).toBe(true);
+    expect(readAppCheck({}).siteKey).toBe("6Lf7MzouAAAAALVBobqoffyfa-wqPjeYXCmpNU9W");
+    expect(readAppCheck({ VITE_FIREBASE_APPCHECK_DEBUG_TOKEN: "local-token" }).debugToken).toBeNull();
+    expect(readAppCheck({ VITE_RECAPTCHA_SITE_KEY: "site-key" }).siteKey).toBe("site-key");
   });
 });
 

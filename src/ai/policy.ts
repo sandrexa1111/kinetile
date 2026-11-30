@@ -17,6 +17,14 @@ export const SOURCE_IN_CLOUD = "in_cloud" as const;
  */
 export const DEFAULT_CLOUD_MODEL = "gemini-3.5-flash";
 export const FALLBACK_CLOUD_MODEL = "gemini-3.8-flash";
+/** First candidate when live cloud generation is turned on locally. */
+export const HYDROGEN_CLOUD_MODEL = "gemini-4-hydrogen";
+
+export const EEA_CLOUD_NOTE =
+  "Live cloud generation is disabled on this public demo to comply with Gemini API terms for EEA users; enable locally with VITE_CLOUD_LIVE=true.";
+
+/** Public reCAPTCHA Enterprise score key for kinetile-studio-2026.web.app and .firebaseapp.com. */
+export const DEFAULT_RECAPTCHA_SITE_KEY = "6Lf7MzouAAAAALVBobqoffyfa-wqPjeYXCmpNU9W";
 
 /** Public web config for the Spark project kinetile-studio-2026. Not a secret. Env vars override individual fields. */
 export const DEFAULT_FIREBASE_CONFIG: FirebaseWebConfig = {
@@ -67,6 +75,22 @@ export function readFirebaseConfig(env: Record<string, string | undefined>): Fir
   return { ok: true, config, overridden };
 }
 
+/** Production builds leave this unset. Only the literal true enables a live Generate call. */
+export function readCloudLive(env: Record<string, string | undefined>): boolean {
+  return env.VITE_CLOUD_LIVE === "true";
+}
+
+/**
+ * Live local-dev order: gemini-4-hydrogen, then gemini-3.5-flash
+ * (or VITE_GEMINI_CLOUD_MODEL when that override is set). gemini-3.8-flash
+ * is not in this list; it is only the 5xx fallback after the last candidate.
+ */
+export function liveModelCandidates(env: Record<string, string | undefined>): string[] {
+  const override = env.VITE_GEMINI_CLOUD_MODEL?.trim() ?? "";
+  const second = override && !PLACEHOLDER.test(override) ? override : DEFAULT_CLOUD_MODEL;
+  return [...new Set([HYDROGEN_CLOUD_MODEL, second])];
+}
+
 export function readCloudModel(env: Record<string, string | undefined>): string {
   const override = env.VITE_GEMINI_CLOUD_MODEL?.trim();
   if (!override || PLACEHOLDER.test(override)) return DEFAULT_CLOUD_MODEL;
@@ -77,33 +101,30 @@ export interface AppCheckConfig {
   siteKey: string | null;
   debugToken: string | null;
   active: boolean;
+  /** Exact panel copy when the reCAPTCHA key is absent. */
+  status: "App Check not configured" | "App Check on";
   note: string;
 }
 
+/** True only for the literal flag. This never reads or returns a debug token. */
+export function appCheckDebugEnabled(env: Record<string, string | undefined>): boolean {
+  return env.VITE_APPCHECK_DEBUG?.trim() === "true";
+}
+
 export function readAppCheck(env: Record<string, string | undefined>): AppCheckConfig {
-  const siteKey = env.VITE_FIREBASE_APPCHECK_SITE_KEY?.trim() ?? "";
-  const debugToken = env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN?.trim() ?? "";
-  const site = siteKey && !PLACEHOLDER.test(siteKey) ? siteKey : null;
-  const debug = debugToken && !PLACEHOLDER.test(debugToken) ? debugToken : null;
-  if (site && debug) {
-    return { siteKey: site, debugToken: debug, active: true, note: "App Check debug provider is configured for local development." };
-  }
-  if (site) {
-    return { siteKey: site, debugToken: null, active: true, note: "App Check is configured with a reCAPTCHA site key." };
-  }
-  if (debug) {
-    return {
-      siteKey: null,
-      debugToken: debug,
-      active: false,
-      note: "App Check stays off until VITE_FIREBASE_APPCHECK_SITE_KEY is set. A debug token alone does not start it, and calls are not blocked.",
-    };
-  }
+  const recaptcha = env.VITE_RECAPTCHA_SITE_KEY?.trim() ?? "";
+  const legacy = env.VITE_FIREBASE_APPCHECK_SITE_KEY?.trim() ?? "";
+  const override = [recaptcha, legacy].find((value) => value && !PLACEHOLDER.test(value)) ?? "";
+  const site = override || DEFAULT_RECAPTCHA_SITE_KEY;
+  const debug = appCheckDebugEnabled(env);
   return {
-    siteKey: null,
+    siteKey: site,
     debugToken: null,
-    active: false,
-    note: "App Check is optional and is not initialized. Calls are not blocked.",
+    active: true,
+    status: "App Check on",
+    note: debug
+      ? "App Check is on with the localhost debug exchange. No debug token is shipped in the build."
+      : "App Check uses reCAPTCHA Enterprise. Token refresh is on. Enforcement is separate from this build.",
   };
 }
 
@@ -198,6 +219,10 @@ export const SOURCE_BADGES: Record<InferenceSource, { label: string; detail: str
   manual: {
     label: "Manual",
     detail: "Entered or edited by hand. No model produced this.",
+  },
+  recorded: {
+    label: "Recorded",
+    detail: "A previously generated Cloud Gemini mission stored with its model id and timestamp. This build validates it again with BFS. It is not a new live call.",
   },
   "built-in": {
     label: "Built-in",

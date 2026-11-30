@@ -1,25 +1,40 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
-import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
+import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider, type AppCheck } from "firebase/app-check";
 import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode, Schema, type AI } from "firebase/ai";
 import type { CloudClient } from "./generateMission.ts";
 import type { ImageClient } from "./recognize.ts";
-import { generateWithCloudFallback } from "./cloudFallback.ts";
-import { readAppCheck, readCloudModel, readFirebaseConfig, type AppCheckConfig, type FirebaseConfigResult } from "./policy.ts";
+import { generateWithCandidates, readModelVersion } from "./cloudFallback.ts";
+import { appCheckInitGuard } from "./appCheckGuard.ts";
+import { appCheckDebugEnabled, liveModelCandidates, readAppCheck, readCloudLive, readCloudModel, readFirebaseConfig, type AppCheckConfig, type FirebaseConfigResult } from "./policy.ts";
 
 export interface StudioBackend {
   firebase: FirebaseConfigResult;
   appCheck: AppCheckConfig;
   cloudModel: string;
+  cloudLive: boolean;
 }
 
 let firebaseApp: FirebaseApp | null = null;
+let appCheckInstance: AppCheck | null = null;
 let ai: AI | null = null;
+
+export type AppCheckRuntimeStatus = {
+  phase: "token obtained" | "failed" | "not configured";
+  detail: string;
+};
+
+function installDebugExchange(env: Record<string, string | undefined>): void {
+  if (!appCheckDebugEnabled(env)) return;
+  const host = (typeof self !== "undefined" ? self : globalThis) as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean };
+  host.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+}
 
 export function readStudioBackend(env: Record<string, string | undefined>): StudioBackend {
   return {
     firebase: readFirebaseConfig(env),
     appCheck: readAppCheck(env),
     cloudModel: readCloudModel(env),
+    cloudLive: readCloudLive(env),
   };
 }
 
@@ -109,21 +124,34 @@ function ensureAi(env: Record<string, string | undefined>): AI {
   const backend = readStudioBackend(env);
   if (!backend.firebase.ok) throw new Error("Firebase config is incomplete.");
   if (ai && firebaseApp) return ai;
-  firebaseApp = getApps().length > 0 ? getApp() : initializeApp(backend.firebase.config);
-  // Strictly optional. No site key means do not call initializeAppCheck and do not attach a token.
-  if (backend.appCheck.active && backend.appCheck.siteKey) {
-    const debug = backend.appCheck.debugToken;
-    if (debug) {
-      (globalThis as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean | string }).FIREBASE_APPCHECK_DEBUG_TOKEN =
-        debug === "true" ? true : debug;
-    }
-    initializeAppCheck(firebaseApp, {
-      provider: new ReCaptchaV3Provider(backend.appCheck.siteKey),
-      isTokenAutoRefreshEnabled: true,
+  firebaseApp = getApps().length > 0 ? getApp() : initializeApp(backend.firebase.config, { automaticDataCollectionEnabled: true });
+  const guard = appCheckInitGuard(backend.appCheck);
+  installDebugExchange(env);
+  if (guard.initialize && guard.siteKey && !appCheckInstance) {
+    appCheckInstance = initializeAppCheck(firebaseApp, {
+      provider: new ReCaptchaEnterpriseProvider(guard.siteKey),
+      isTokenAutoRefreshEnabled: guard.isTokenAutoRefreshEnabled,
     });
   }
-  ai = getAI(firebaseApp, { backend: new GoogleAIBackend() });
+  ai = getAI(firebaseApp, { backend: new GoogleAIBackend(), useLimitedUseAppCheckTokens: guard.useLimitedUseAppCheckTokens });
   return ai;
+}
+
+export async function refreshAppCheckStatus(env: Record<string, string | undefined>): Promise<AppCheckRuntimeStatus> {
+  const guard = appCheckInitGuard(readAppCheck(env));
+  if (!guard.initialize || !guard.siteKey) {
+    return { phase: "not configured", detail: "App Check not configured" };
+  }
+  try {
+    ensureAi(env);
+    if (!appCheckInstance) return { phase: "failed", detail: "App Check was not initialized." };
+    const result = await getToken(appCheckInstance, false);
+    if (!result.token) return { phase: "failed", detail: "App Check returned an empty token." };
+    return { phase: "token obtained", detail: "App Check returned a token. The token is not shown." };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { phase: "failed", detail: message.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, "[token]") };
+  }
 }
 
 function sourceOf(modelResult: { response: { inferenceSource?: string; text: () => string } }): string | null {
@@ -147,11 +175,22 @@ export function createImageClient(env: Record<string, string | undefined>, onPro
 export function createCloudClient(env: Record<string, string | undefined>): CloudClient {
   return {
     async generate(prompt) {
-      return generateWithCloudFallback(readCloudModel(env), async (modelName) => {
+      if (!readCloudLive(env)) {
+        throw new Error("Live cloud generation is disabled (VITE_CLOUD_LIVE is not true).");
+      }
+      const answered = await generateWithCandidates(liveModelCandidates(env), async (modelName) => {
         const model = getGenerativeModel(ensureAi(env), cloudHybridParams(modelName));
         const result = await model.generateContent(prompt);
-        return { text: result.response.text(), inferenceSource: sourceOf(result) };
+        const modelVersion = readModelVersion(result.response);
+        console.info("KINETILE cloud response", { requestedModel: modelName, modelVersion });
+        return { text: result.response.text(), inferenceSource: sourceOf(result), modelVersion };
       });
+      console.info("KINETILE cloud answer", {
+        requestedModel: answered.requestedModel,
+        modelVersion: answered.modelVersion,
+        fellBack: answered.fellBack,
+      });
+      return answered;
     },
   };
 }

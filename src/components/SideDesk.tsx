@@ -1,4 +1,5 @@
-import { FALLBACK_CLOUD_MODEL, sourceBadge, type AppCheckConfig } from "../ai/policy.ts";
+import { EEA_CLOUD_NOTE, FALLBACK_CLOUD_MODEL, HYDROGEN_CLOUD_MODEL, sourceBadge, type AppCheckConfig } from "../ai/policy.ts";
+import { RECORDED_MISSIONS, type RecordedMission } from "../domain/recordedMissions.ts";
 import { FIXTURE_CARDS, FIXTURE_PROVENANCE } from "../domain/fixtures.ts";
 import { SEEDED_MISSIONS } from "../domain/missions.ts";
 import type { InferenceSource, Mission } from "../domain/types.ts";
@@ -22,6 +23,8 @@ export function SideDesk({
   generationErrors,
   generationNote,
   cloudModel,
+  cloudLive,
+  onRecorded,
   answeredModel,
   firebaseReady,
   appCheck,
@@ -53,6 +56,8 @@ export function SideDesk({
   generationErrors: string[];
   generationNote: string | null;
   cloudModel: string;
+  cloudLive: boolean;
+  onRecorded: (item: RecordedMission) => void;
   answeredModel: string | null;
   firebaseReady: boolean;
   appCheck: AppCheckConfig;
@@ -82,6 +87,7 @@ export function SideDesk({
           <span className={`badge source-${missionSource}`} title={floorBadge.detail}>
             {floorBadge.label}
             {missionSource === "cloud-gemini" && answeredModel ? ` · ${answeredModel}` : ""}
+            {missionSource === "recorded" && answeredModel ? ` · ${answeredModel}` : ""}
           </span>
         </div>
         <p>{mission.briefing}</p>
@@ -114,12 +120,37 @@ export function SideDesk({
         </ul>
       </section>
 
-      <section className="panel">
-        <p className="eyebrow">New floor</p>
-        <h2>Ask Cloud Gemini</h2>
-        <p className="quiet">
-          Primary model {cloudModel}. If that call returns a server error, the studio asks {FALLBACK_CLOUD_MODEL} once and the badge names whichever model answered. The reply must be JSON. A local check rejects anything off the map or impossible.
-        </p>
+      <section className="panel" id="recorded-missions">
+        {cloudLive ? (
+          <>
+            <p className="eyebrow">New floor</p>
+            <h2>Ask Cloud Gemini</h2>
+            <p className="quiet">
+              Live order is {HYDROGEN_CLOUD_MODEL}, then {cloudModel}. {FALLBACK_CLOUD_MODEL} is asked only after the last of those returns a server error. The reply must be JSON. The panel reports response modelVersion when the SDK includes it.
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="eyebrow">Recorded</p>
+            <h2>Recorded Gemini missions</h2>
+            <p className="quiet">{EEA_CLOUD_NOTE}</p>
+            <ul className="mission-list">
+              {RECORDED_MISSIONS.map((item) => (
+                <li key={item.id}>
+                  <button type="button" onClick={() => onRecorded(item)}>
+                    <strong>{item.mission.title}</strong>
+                    <span>Recorded</span>
+                  </button>
+                  <p className="quiet">
+                    {item.modelVersion} · {item.recordedAt}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {cloudLive && (
+        <>
         <label className="field">
           Difficulty
           <select value={difficulty} onChange={(event) => onDifficulty(event.target.value as "intro" | "floor" | "delivery")}>
@@ -136,8 +167,9 @@ export function SideDesk({
           <button type="button" className="btn primary" onClick={onGenerate} disabled={!firebaseReady || generating}>
             {generating ? "Asking…" : "Generate a floor"}
           </button>
-          <button type="button" className="btn ghost" onClick={onRejectSample}>Reject a bad sample</button>
         </div>
+        </>
+        )}
         {generationNote && <p className="ok-note">{generationNote}</p>}
         {generationErrors.length > 0 && (
           <div className="warn" role="alert">
@@ -145,6 +177,9 @@ export function SideDesk({
             <ul>{generationErrors.map((error) => <li key={error}>{error}</li>)}</ul>
           </div>
         )}
+        <div className="row-actions">
+          <button type="button" className="btn ghost" onClick={onRejectSample}>Reject a bad sample</button>
+        </div>
         <p className="quiet">{appCheck.note}</p>
       </section>
 

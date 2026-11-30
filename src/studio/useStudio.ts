@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createCloudClient, createImageClient, readStudioBackend, type StudioBackend } from "../ai/firebaseRuntime.ts";
+import { createCloudClient, createImageClient, readStudioBackend, refreshAppCheckStatus, type AppCheckRuntimeStatus, type StudioBackend } from "../ai/firebaseRuntime.ts";
 import { requestMission } from "../ai/generateMission.ts";
 import { probeOnDeviceCapability, type CapabilityReport } from "../ai/capability.ts";
 import { recognizeCards } from "../ai/recognize.ts";
@@ -7,8 +7,11 @@ import { shortestPath } from "../domain/bfs.ts";
 import { compareAttempts, type AttemptSnapshot, type Comparison } from "../domain/compare.ts";
 import { FIXTURE_SEQUENCES, type FixtureSequence } from "../domain/fixtures.ts";
 import { SEEDED_MISSIONS } from "../domain/missions.ts";
+import { RECORDED_MISSIONS, type RecordedMission } from "../domain/recordedMissions.ts";
 import { initialState } from "../domain/motion.ts";
+import { verifiedRepair, type VerifiedRepair } from "../domain/repair.ts";
 import { runProgram } from "../domain/simulator.ts";
+import { stressAddedRacks, type StressReport } from "../domain/stress.ts";
 import type { Command, InferenceSource, Mission, ParsedTile, RobotState, RunResult, TileReadStatus } from "../domain/types.ts";
 import { validateMission } from "../domain/validate.ts";
 import { fileToInlineImage, type InlineImage } from "./images.ts";
@@ -46,7 +49,13 @@ const INVALID_SAMPLE = {
 };
 
 function envRecord(): Record<string, string | undefined> {
-  return import.meta.env as unknown as Record<string, string | undefined>;
+  const env = import.meta.env;
+  return {
+    ...(env as unknown as Record<string, string | undefined>),
+    VITE_RECAPTCHA_SITE_KEY: env.VITE_RECAPTCHA_SITE_KEY,
+    VITE_APPCHECK_DEBUG: env.VITE_APPCHECK_DEBUG,
+    VITE_CLOUD_LIVE: env.VITE_CLOUD_LIVE,
+  };
 }
 
 function uid(): string {
@@ -101,16 +110,26 @@ export function useStudio() {
   const [generationErrors, setGenerationErrors] = useState<string[]>([]);
   const [generationNote, setGenerationNote] = useState<string | null>(null);
   const [answeredModel, setAnsweredModel] = useState<string | null>(null);
+  const [stress, setStress] = useState<StressReport | null>(null);
+  const [stressSubject, setStressSubject] = useState<string | null>(null);
+  const [appCheckStatus, setAppCheckStatus] = useState<AppCheckRuntimeStatus | null>(null);
   const [difficulty, setDifficulty] = useState<"intro" | "floor" | "delivery">("floor");
   const [trainerRequest, setTrainerRequest] = useState("");
 
   const plan = useMemo(() => shortestPath(mission), [mission]);
+  const repair = useMemo<VerifiedRepair | null>(() => {
+    if (!baseline || baseline.result.outcome === "success") return null;
+    return verifiedRepair(mission, baseline.commands);
+  }, [baseline, mission]);
   const seeded = SEEDED_MISSIONS.find((item) => item.id === mission.id) ?? null;
 
   useEffect(() => {
     let cancelled = false;
     void probeOnDeviceCapability().then((report) => {
       if (!cancelled) setCapability(report);
+    });
+    void refreshAppCheckStatus(envRecord()).then((status) => {
+      if (!cancelled) setAppCheckStatus(status);
     });
     return () => {
       cancelled = true;
@@ -150,6 +169,8 @@ export function useStudio() {
     setPlaying(false);
     setBaseline(null);
     setComparison(null);
+    setStress(null);
+    setStressSubject(null);
   }, []);
 
   const markManual = useCallback((detail: string) => {
@@ -282,6 +303,70 @@ export function useStudio() {
     setCursor(0);
     setPlaying(true);
   }, [result]);
+
+  const applyRepair = useCallback(() => {
+    if (!repair?.found || !repair.commands || !baseline) return;
+    const next = repair.commands.map((command) => handTile(command, "Applied from a verified repair."));
+    setTiles(next);
+    setSelectedId(next[0]?.id ?? null);
+    markManual(repair.label);
+    const runResult = repair.result ?? runProgram(mission, repair.commands);
+    setResult(runResult);
+    setCursor(0);
+    setPlaying(runResult.steps.length > 0);
+    setComparison(compareAttempts(baseline, { commands: repair.commands, result: runResult, source: "manual", label: "Verified repair" }));
+    setStress(null);
+    setStressSubject(null);
+  }, [baseline, markManual, mission, repair]);
+
+  const runStress = useCallback(() => {
+    setStressSubject("the program on the table");
+    setStress(stressAddedRacks(mission, commandsOf(tiles)));
+  }, [mission, tiles]);
+
+  const runExperiment = useCallback(() => {
+    const floor = SEEDED_MISSIONS.find((item) => item.id === "aisle-three") ?? SEEDED_MISSIONS[0];
+    if (!floor) return;
+    const nextTiles = floor.traineeAttempt.map((command) => handTile(command, "Trainee card for the first experiment."));
+    const runResult = runProgram(floor, floor.traineeAttempt);
+    const route = shortestPath(floor);
+    setMission(floor);
+    setMissionSource("built-in");
+    setMissionDetail("First experiment. Aisle Three, shipped with the studio. No model call.");
+    setTiles(nextTiles);
+    setSelectedId(nextTiles[0]?.id ?? null);
+    setSequenceSource("manual");
+    setSequenceDetail("Trainee attempt on Aisle Three. Typed with the floor, not recognized.");
+    setResult(runResult);
+    setCursor(runResult.steps.length);
+    setPlaying(false);
+    setBaseline({ commands: floor.traineeAttempt, result: runResult, source: "manual", label: "Trainee" });
+    setComparison(null);
+    setStress(stressAddedRacks(floor, route.commands));
+    setStressSubject("shortest route on Aisle Three");
+  }, []);
+
+  const installRecorded = useCallback(
+    (item: RecordedMission) => {
+      const validation = validateMission(item.mission);
+      if (!validation.ok || !validation.mission || !validation.plan) {
+        setGenerationErrors(validation.errors.length > 0 ? validation.errors : ["This recorded mission failed the local check."]);
+        setGenerationNote(null);
+        return;
+      }
+      setAnsweredModel(item.modelVersion);
+      setGenerationErrors([]);
+      setGenerationNote(
+        `Recorded ${item.recordedAt}. Requested ${item.requestedModel}. Response modelVersion: ${item.modelVersion}. BFS ${validation.plan.distance} steps.`,
+      );
+      chooseMission(
+        validation.mission,
+        "recorded",
+        `Recorded ${item.recordedAt}. Requested ${item.requestedModel}. Response modelVersion: ${item.modelVersion}. BFS checked in this browser: ${validation.plan.distance} steps.`,
+      );
+    },
+    [chooseMission],
+  );
 
   const resetView = useCallback(() => {
     setCursor(0);
@@ -419,7 +504,19 @@ export function useStudio() {
     setCursor,
     playing,
     comparison,
+    repair,
+    stress,
+    stressSubject,
+    applyRepair,
+    runStress,
+    runExperiment,
+    installRecorded,
+    recorded: RECORDED_MISSIONS,
+    failedRun: baseline && baseline.result.outcome !== "success" ? baseline.result : null,
+    repairedRun: repair?.found ? repair.result : null,
+    divergeIndex: repair?.found ? (repair.changes[0]?.index ?? null) : null,
     capability,
+    appCheckStatus,
     photo,
     reading,
     readError,
