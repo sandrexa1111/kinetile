@@ -1,0 +1,458 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createCloudClient, createImageClient, readStudioBackend, type StudioBackend } from "../ai/firebaseRuntime.ts";
+import { requestMission } from "../ai/generateMission.ts";
+import { probeOnDeviceCapability, type CapabilityReport } from "../ai/capability.ts";
+import { recognizeCards } from "../ai/recognize.ts";
+import { shortestPath } from "../domain/bfs.ts";
+import { compareAttempts, type AttemptSnapshot, type Comparison } from "../domain/compare.ts";
+import { FIXTURE_SEQUENCES, type FixtureSequence } from "../domain/fixtures.ts";
+import { SEEDED_MISSIONS } from "../domain/missions.ts";
+import { initialState } from "../domain/motion.ts";
+import { runProgram } from "../domain/simulator.ts";
+import type { Command, InferenceSource, Mission, ParsedTile, RobotState, RunResult, TileReadStatus } from "../domain/types.ts";
+import { validateMission } from "../domain/validate.ts";
+import { fileToInlineImage, type InlineImage } from "./images.ts";
+
+export interface StudioTile {
+  id: string;
+  command: Command | null;
+  status: TileReadStatus | "edited";
+  confidence: number | null;
+  note: string;
+  raw: string;
+}
+
+export interface PhotoSlot {
+  name: string;
+  url: string;
+  image: InlineImage;
+  fixtureId: string | null;
+}
+
+const INVALID_SAMPLE = {
+  id: "off-the-map",
+  title: "Off the map",
+  briefing: "A sample payload whose bay sits outside the floor.",
+  trainerNote: "",
+  kind: "navigate",
+  width: 5,
+  height: 4,
+  start: { x: 0, y: 1, facing: "E" },
+  goal: { x: 20, y: 1 },
+  walls: [],
+  crate: null,
+  dock: null,
+  maxSteps: 12,
+};
+
+function envRecord(): Record<string, string | undefined> {
+  return import.meta.env as unknown as Record<string, string | undefined>;
+}
+
+function uid(): string {
+  return `tile-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function handTile(command: Command | null, note: string, status: StudioTile["status"] = "edited"): StudioTile {
+  return { id: uid(), command, status, confidence: null, note, raw: command ?? "" };
+}
+
+function fromParsed(tile: ParsedTile): StudioTile {
+  return {
+    id: uid(),
+    command: tile.command,
+    status: tile.status,
+    confidence: tile.confidence,
+    note: tile.note,
+    raw: tile.raw,
+  };
+}
+
+function commandsOf(tiles: StudioTile[]): Array<Command | null> {
+  return tiles.map((tile) => (tile.command && tile.status !== "ambiguous" && tile.status !== "unreadable" ? tile.command : null));
+}
+
+export function poseAt(mission: Mission, result: RunResult | null, cursor: number): RobotState {
+  if (!result || cursor <= 0) return initialState(mission);
+  return result.steps[Math.min(cursor, result.steps.length) - 1]?.after ?? initialState(mission);
+}
+
+export function useStudio() {
+  const backend = useMemo<StudioBackend>(() => readStudioBackend(envRecord()), []);
+  const [mission, setMission] = useState<Mission>(SEEDED_MISSIONS[0]);
+  const [missionSource, setMissionSource] = useState<InferenceSource>("built-in");
+  const [missionDetail, setMissionDetail] = useState("Shipped with the studio. No model call.");
+  const [customMission, setCustomMission] = useState<Mission | null>(null);
+  const [tiles, setTiles] = useState<StudioTile[]>([]);
+  const [sequenceSource, setSequenceSource] = useState<InferenceSource>("manual");
+  const [sequenceDetail, setSequenceDetail] = useState("No program on the table yet.");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [result, setResult] = useState<RunResult | null>(null);
+  const [cursor, setCursor] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [baseline, setBaseline] = useState<AttemptSnapshot | null>(null);
+  const [comparison, setComparison] = useState<Comparison | null>(null);
+  const [capability, setCapability] = useState<CapabilityReport | null>(null);
+  const [photo, setPhoto] = useState<PhotoSlot | null>(null);
+  const [reading, setReading] = useState<string | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
+  const [readWarnings, setReadWarnings] = useState<string[]>([]);
+  const [generating, setGenerating] = useState(false);
+  const [generationErrors, setGenerationErrors] = useState<string[]>([]);
+  const [generationNote, setGenerationNote] = useState<string | null>(null);
+  const [answeredModel, setAnsweredModel] = useState<string | null>(null);
+  const [difficulty, setDifficulty] = useState<"intro" | "floor" | "delivery">("floor");
+  const [trainerRequest, setTrainerRequest] = useState("");
+
+  const plan = useMemo(() => shortestPath(mission), [mission]);
+  const seeded = SEEDED_MISSIONS.find((item) => item.id === mission.id) ?? null;
+
+  useEffect(() => {
+    let cancelled = false;
+    void probeOnDeviceCapability().then((report) => {
+      if (!cancelled) setCapability(report);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!playing || !result) return;
+    if (cursor >= result.steps.length) {
+      setPlaying(false);
+      return;
+    }
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => setCursor((value) => value + 1), reduce ? 0 : 460);
+    return () => window.clearTimeout(timer);
+  }, [playing, cursor, result]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
+      if ((event.key === "Delete" || event.key === "Backspace") && selectedId) {
+        event.preventDefault();
+        setTiles((current) => current.filter((tile) => tile.id !== selectedId));
+        setSequenceSource("manual");
+        setSequenceDetail("Edited by hand. The program on the table is manual.");
+        setSelectedId(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedId]);
+
+  const clearRun = useCallback(() => {
+    setResult(null);
+    setCursor(0);
+    setPlaying(false);
+    setBaseline(null);
+    setComparison(null);
+  }, []);
+
+  const markManual = useCallback((detail: string) => {
+    setSequenceSource("manual");
+    setSequenceDetail(detail);
+  }, []);
+
+  const chooseMission = useCallback(
+    (next: Mission, source: InferenceSource, detail: string) => {
+      setMission(next);
+      setMissionSource(source);
+      setMissionDetail(detail);
+      clearRun();
+    },
+    [clearRun],
+  );
+
+  const replaceTiles = useCallback((next: StudioTile[], source: InferenceSource, detail: string) => {
+    setTiles(next);
+    setSequenceSource(source);
+    setSequenceDetail(detail);
+    setSelectedId(next[0]?.id ?? null);
+    setResult(null);
+    setCursor(0);
+    setPlaying(false);
+    setComparison(null);
+  }, []);
+
+  const loadTrainee = useCallback(() => {
+    if (!seeded) return;
+    replaceTiles(
+      seeded.traineeAttempt.map((command) => handTile(command, "Trainee card. Typed with the floor, not recognized from a photograph.")),
+      "manual",
+      "Trainee attempt shipped with this floor. Typed, not recognized.",
+    );
+  }, [replaceTiles, seeded]);
+
+  const loadPlanner = useCallback(() => {
+    if (!plan.solvable) return;
+    replaceTiles(
+      plan.commands.map((command) => handTile(command, "Computed by the deterministic planner. No model wrote this card.")),
+      "manual",
+      `Deterministic planner. Shortest route is ${plan.distance} steps. Not a model reading.`,
+    );
+  }, [plan, replaceTiles]);
+
+  const addCommand = useCallback(
+    (command: Command) => {
+      const tile = handTile(command, "Added by hand.");
+      setTiles((current) => [...current, tile]);
+      setSelectedId(tile.id);
+      markManual("Built by hand with digital tiles.");
+    },
+    [markManual],
+  );
+
+  const updateSelected = useCallback(
+    (command: Command) => {
+      if (!selectedId) return;
+      setTiles((current) => current.map((tile) => (tile.id === selectedId ? { ...tile, command, status: "edited", note: "Edited by hand." } : tile)));
+      markManual("You changed a card. The program on the table is manual.");
+    },
+    [markManual, selectedId],
+  );
+
+  const removeTile = useCallback(
+    (id: string) => {
+      setTiles((current) => current.filter((tile) => tile.id !== id));
+      if (selectedId === id) setSelectedId(null);
+      markManual("Edited by hand. The program on the table is manual.");
+    },
+    [markManual, selectedId],
+  );
+
+  const reorder = useCallback(
+    (fromId: string, toId: string) => {
+      if (!fromId || fromId === toId) return;
+      setTiles((current) => {
+        const from = current.findIndex((tile) => tile.id === fromId);
+        const to = current.findIndex((tile) => tile.id === toId);
+        if (from < 0 || to < 0) return current;
+        const next = [...current];
+        const [moved] = next.splice(from, 1);
+        if (!moved) return current;
+        next.splice(to, 0, moved);
+        return next;
+      });
+      markManual("Reordered by hand. The program on the table is manual.");
+    },
+    [markManual],
+  );
+
+  const run = useCallback(() => {
+    const commands = commandsOf(tiles);
+    const runResult = runProgram(mission, commands);
+    const snap: AttemptSnapshot = {
+      commands,
+      result: runResult,
+      source: sequenceSource,
+      label: runResult.outcome === "success" ? "Later run" : "Failed run",
+    };
+    setResult(runResult);
+    setCursor(0);
+    setPlaying(runResult.steps.length > 0);
+    setComparison(baseline ? compareAttempts(baseline, snap) : null);
+    if (runResult.outcome !== "success") setBaseline(snap);
+  }, [baseline, mission, sequenceSource, tiles]);
+
+  const step = useCallback(() => {
+    setPlaying(false);
+    if (!result) {
+      const runResult = runProgram(mission, commandsOf(tiles));
+      setResult(runResult);
+      setCursor(runResult.steps.length > 0 ? 1 : 0);
+      if (runResult.outcome !== "success") {
+        setBaseline({
+          commands: commandsOf(tiles),
+          result: runResult,
+          source: sequenceSource,
+          label: "Failed run",
+        });
+      }
+      return;
+    }
+    setCursor((value) => Math.min(result.steps.length, value + 1));
+  }, [mission, result, sequenceSource, tiles]);
+
+  const replay = useCallback(() => {
+    if (!result) return;
+    setCursor(0);
+    setPlaying(true);
+  }, [result]);
+
+  const resetView = useCallback(() => {
+    setCursor(0);
+    setPlaying(false);
+  }, []);
+
+  const focusStep = useCallback((index: number) => {
+    setPlaying(false);
+    setCursor(index + 1);
+  }, []);
+
+  const adoptPhoto = useCallback(async (file: Blob, name: string, fixtureId: string | null) => {
+    const image = await fileToInlineImage(file, file.type || "image/png");
+    const url = URL.createObjectURL(file);
+    setPhoto((current) => {
+      if (current?.url.startsWith("blob:")) URL.revokeObjectURL(current.url);
+      return { name, url, image, fixtureId };
+    });
+    setReadError(null);
+    setReadWarnings([]);
+  }, []);
+
+  const onFile = useCallback(
+    async (file: File) => {
+      try {
+        await adoptPhoto(file, file.name, null);
+      } catch (error) {
+        setReadError(error instanceof Error ? error.message : "That file could not be read.");
+      }
+    },
+    [adoptPhoto],
+  );
+
+  const showFixture = useCallback(
+    async (sequence: FixtureSequence) => {
+      try {
+        const response = await fetch(sequence.file);
+        if (!response.ok) throw new Error("The synthetic fixture image is missing from this build.");
+        const blob = await response.blob();
+        await adoptPhoto(blob, sequence.title, sequence.id);
+      } catch (error) {
+        setReadError(error instanceof Error ? error.message : "Could not load the fixture.");
+      }
+    },
+    [adoptPhoto],
+  );
+
+  const enterFixtureKey = useCallback(
+    (sequence: FixtureSequence) => {
+      replaceTiles(
+        sequence.tiles.map((tile) =>
+          handTile(
+            tile.command,
+            tile.status === "unreadable"
+              ? "Synthetic fixture key: this card is an unreadable smudge. Not a model reading."
+              : "Synthetic fixture key. Not a model reading.",
+            tile.status === "unreadable" ? "unreadable" : "edited",
+          ),
+        ),
+        "manual",
+        "Entered from the printed key of a synthetic fixture. No model read this image.",
+      );
+    },
+    [replaceTiles],
+  );
+
+  const readPhoto = useCallback(async () => {
+    if (!photo || !capability) return;
+    setReading("Starting on-device Nano…");
+    setReadError(null);
+    setReadWarnings([]);
+    const outcome = await recognizeCards({
+      mimeType: photo.image.mimeType,
+      base64: photo.image.base64,
+      client: backend.firebase.ok ? createImageClient(envRecord(), (value) => setReading(`Downloading the on-device model… ${Math.round(value * 100)}%`)) : null,
+      capability,
+      firebaseConfigured: backend.firebase.ok,
+    });
+    setReading(null);
+    if (!outcome.ok) {
+      setReadError(outcome.error);
+      return;
+    }
+    replaceTiles(outcome.tiles.map(fromParsed), outcome.source, outcome.detail);
+    setReadWarnings(outcome.warnings);
+  }, [backend.firebase.ok, capability, photo, replaceTiles]);
+
+  const generate = useCallback(async () => {
+    setGenerating(true);
+    setGenerationErrors([]);
+    setGenerationNote(null);
+    const outcome = await requestMission({
+      client: backend.firebase.ok ? createCloudClient(envRecord()) : null,
+      firebaseConfigured: backend.firebase.ok,
+      difficulty,
+      note: trainerRequest,
+    });
+    setGenerating(false);
+    if (!outcome.ok) {
+      setGenerationErrors(outcome.errors);
+      return;
+    }
+    setCustomMission(outcome.mission);
+    setAnsweredModel(outcome.model);
+    chooseMission(outcome.mission, "cloud-gemini", outcome.detail);
+    setGenerationNote(outcome.detail);
+  }, [backend.firebase.ok, chooseMission, difficulty, trainerRequest]);
+
+  const rejectSample = useCallback(() => {
+    const validation = validateMission(INVALID_SAMPLE);
+    setGenerationErrors(validation.errors);
+    setGenerationNote("Local sample of a bad payload. No model was called, and the floor was not installed.");
+  }, []);
+
+  const refreshCapability = useCallback(() => {
+    setCapability(null);
+    void probeOnDeviceCapability().then(setCapability);
+  }, []);
+
+  return {
+    backend,
+    mission,
+    missionSource,
+    missionDetail,
+    customMission,
+    seeded,
+    plan,
+    tiles,
+    sequenceSource,
+    sequenceDetail,
+    selectedId,
+    setSelectedId,
+    result,
+    cursor,
+    setCursor,
+    playing,
+    comparison,
+    capability,
+    photo,
+    reading,
+    readError,
+    readWarnings,
+    generating,
+    generationErrors,
+    generationNote,
+    answeredModel,
+    difficulty,
+    setDifficulty,
+    trainerRequest,
+    setTrainerRequest,
+    chooseMission,
+    loadTrainee,
+    loadPlanner,
+    addCommand,
+    updateSelected,
+    removeTile,
+    reorder,
+    clearTiles: () => replaceTiles([], "manual", "The table is clear."),
+    run,
+    step,
+    replay,
+    resetView,
+    focusStep,
+    onFile,
+    showFixture,
+    enterFixtureKey,
+    readPhoto,
+    generate,
+    rejectSample,
+    refreshCapability,
+    fixtures: FIXTURE_SEQUENCES,
+    pose: poseAt(mission, result, cursor),
+  };
+}

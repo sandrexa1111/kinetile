@@ -1,0 +1,112 @@
+import { FALLBACK_CLOUD_MODEL, sourceBadge } from "./ai/policy.ts";
+import { ComparisonPanel } from "./components/ComparisonPanel.tsx";
+import { Floor } from "./components/Floor.tsx";
+import { SequenceRail } from "./components/SequenceRail.tsx";
+import { SideDesk } from "./components/SideDesk.tsx";
+import { useStudio } from "./studio/useStudio.ts";
+
+export default function App() {
+  const studio = useStudio();
+  const nano = sourceBadge("on-device-nano");
+  const cloud = sourceBadge("cloud-gemini");
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <p className="eyebrow">Warehouse training floor</p>
+          <h1>KINETILE</h1>
+          <p className="lede">Photograph a row of paper instruction cards. Confirm every tile. The floor runs the vehicle and stops on the card that would hit a rack.</p>
+        </div>
+        <ol className="steps">
+          <li><span>1</span> Lay the cards</li>
+          <li><span>2</span> Confirm the reading</li>
+          <li><span>3</span> Run the floor</li>
+        </ol>
+        <div className="pills">
+          <p className={studio.capability?.multimodalReady ? "pill ready" : "pill"} title={nano.detail}>
+            <strong>Nano</strong>
+            {studio.capability ? studio.capability.summary : "Checking this browser…"}
+          </p>
+          <p className="pill" title={cloud.detail}>
+            <strong>Cloud</strong>
+            {studio.missionSource === "cloud-gemini" && studio.answeredModel
+              ? `Answered by ${studio.answeredModel}`
+              : `${studio.backend.cloudModel}, fallback ${FALLBACK_CLOUD_MODEL}`}
+          </p>
+          <p className="pill" title={studio.missionDetail}>
+            <strong>Floor</strong>
+            {sourceBadge(studio.missionSource).label}
+            {studio.missionSource === "cloud-gemini" && studio.answeredModel ? ` · ${studio.answeredModel}` : ""}
+          </p>
+        </div>
+      </header>
+      <main className="shell">
+        <SideDesk
+          mission={studio.mission}
+          missionSource={studio.missionSource}
+          missionDetail={studio.missionDetail}
+          customMission={studio.customMission}
+          planDistance={studio.plan.distance}
+          onChoose={studio.chooseMission}
+          difficulty={studio.difficulty}
+          onDifficulty={studio.setDifficulty}
+          trainerRequest={studio.trainerRequest}
+          onTrainerRequest={studio.setTrainerRequest}
+          onGenerate={() => void studio.generate()}
+          generating={studio.generating}
+          generationErrors={studio.generationErrors}
+          generationNote={studio.generationNote}
+          cloudModel={studio.backend.cloudModel}
+          answeredModel={studio.answeredModel}
+          firebaseReady={studio.backend.firebase.ok}
+          appCheck={studio.backend.appCheck}
+          onRejectSample={studio.rejectSample}
+          capability={studio.capability}
+          onRefreshCapability={studio.refreshCapability}
+          photo={studio.photo}
+          onFile={(file) => void studio.onFile(file)}
+          onShowFixture={(fixture) => void studio.showFixture(fixture)}
+          onEnterKey={studio.enterFixtureKey}
+          onRead={() => void studio.readPhoto()}
+          reading={studio.reading}
+          readError={studio.readError}
+          readWarnings={studio.readWarnings}
+          fixtures={studio.fixtures}
+        />
+        <div className="stage">
+          <Floor
+            mission={studio.mission}
+            pose={studio.pose}
+            result={studio.result}
+            cursor={studio.cursor}
+            playing={studio.playing}
+            onRun={studio.run}
+            onStep={studio.step}
+            onReplay={studio.replay}
+            onReset={studio.resetView}
+          />
+          <ComparisonPanel comparison={studio.comparison} />
+        </div>
+        <SequenceRail
+          tiles={studio.tiles}
+          source={studio.sequenceSource}
+          detail={studio.sequenceDetail}
+          selectedId={studio.selectedId}
+          result={studio.result}
+          cursor={studio.cursor}
+          onSelect={studio.setSelectedId}
+          onAdd={studio.addCommand}
+          onChange={studio.updateSelected}
+          onRemove={studio.removeTile}
+          onReorder={studio.reorder}
+          onClear={studio.clearTiles}
+          onTrainee={studio.loadTrainee}
+          onPlanner={studio.loadPlanner}
+          traineeAvailable={Boolean(studio.seeded)}
+          plannerDistance={studio.plan.distance}
+          onFocusStep={studio.focusStep}
+        />
+      </main>
+    </div>
+  );
+}

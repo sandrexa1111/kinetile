@@ -1,0 +1,202 @@
+import { FALLBACK_CLOUD_MODEL, sourceBadge, type AppCheckConfig } from "../ai/policy.ts";
+import { FIXTURE_CARDS, FIXTURE_PROVENANCE } from "../domain/fixtures.ts";
+import { SEEDED_MISSIONS } from "../domain/missions.ts";
+import type { InferenceSource, Mission } from "../domain/types.ts";
+import type { FixtureSequence } from "../domain/fixtures.ts";
+import type { CapabilityReport } from "../ai/capability.ts";
+import type { PhotoSlot } from "../studio/useStudio.ts";
+
+export function SideDesk({
+  mission,
+  missionSource,
+  missionDetail,
+  customMission,
+  planDistance,
+  onChoose,
+  difficulty,
+  onDifficulty,
+  trainerRequest,
+  onTrainerRequest,
+  onGenerate,
+  generating,
+  generationErrors,
+  generationNote,
+  cloudModel,
+  answeredModel,
+  firebaseReady,
+  appCheck,
+  onRejectSample,
+  capability,
+  onRefreshCapability,
+  photo,
+  onFile,
+  onShowFixture,
+  onEnterKey,
+  onRead,
+  reading,
+  readError,
+  readWarnings,
+  fixtures,
+}: {
+  mission: Mission;
+  missionSource: InferenceSource;
+  missionDetail: string;
+  customMission: Mission | null;
+  planDistance: number;
+  onChoose: (mission: Mission, source: InferenceSource, detail: string) => void;
+  difficulty: "intro" | "floor" | "delivery";
+  onDifficulty: (value: "intro" | "floor" | "delivery") => void;
+  trainerRequest: string;
+  onTrainerRequest: (value: string) => void;
+  onGenerate: () => void;
+  generating: boolean;
+  generationErrors: string[];
+  generationNote: string | null;
+  cloudModel: string;
+  answeredModel: string | null;
+  firebaseReady: boolean;
+  appCheck: AppCheckConfig;
+  onRejectSample: () => void;
+  capability: CapabilityReport | null;
+  onRefreshCapability: () => void;
+  photo: PhotoSlot | null;
+  onFile: (file: File) => void;
+  onShowFixture: (sequence: FixtureSequence) => void;
+  onEnterKey: (sequence: FixtureSequence) => void;
+  onRead: () => void;
+  reading: string | null;
+  readError: string | null;
+  readWarnings: string[];
+  fixtures: FixtureSequence[];
+}) {
+  const floorBadge = sourceBadge(missionSource);
+  const canRead = Boolean(photo) && Boolean(capability?.canAttempt) && firebaseReady && !reading;
+  return (
+    <aside className="desk">
+      <section className="panel">
+        <div className="panel-top">
+          <div>
+            <p className="eyebrow">Floor</p>
+            <h2>{mission.title}</h2>
+          </div>
+          <span className={`badge source-${missionSource}`} title={floorBadge.detail}>
+            {floorBadge.label}
+            {missionSource === "cloud-gemini" && answeredModel ? ` · ${answeredModel}` : ""}
+          </span>
+        </div>
+        <p>{mission.briefing}</p>
+        <p className="quiet">{mission.trainerNote}</p>
+        <p className="quiet">{missionDetail}</p>
+        <p className="meta">
+          {mission.kind === "deliver" ? "Deliver the crate" : "Reach the bay"}
+          {" · "}
+          {Number.isFinite(planDistance) ? `shortest route ${planDistance} steps` : "no route"}
+          {" · "}
+          limit {mission.maxSteps}
+        </p>
+        <ul className="mission-list">
+          {SEEDED_MISSIONS.map((item) => (
+            <li key={item.id}>
+              <button type="button" className={item.id === mission.id ? "active" : ""} onClick={() => onChoose(item, "built-in", "Shipped with the studio. No model call.")}>
+                <strong>{item.title}</strong>
+                <span>Built-in</span>
+              </button>
+            </li>
+          ))}
+          {customMission && (
+            <li>
+              <button type="button" className={customMission.id === mission.id ? "active" : ""} onClick={() => onChoose(customMission, "cloud-gemini", missionDetail)}>
+                <strong>{customMission.title}</strong>
+                <span>Cloud Gemini</span>
+              </button>
+            </li>
+          )}
+        </ul>
+      </section>
+
+      <section className="panel">
+        <p className="eyebrow">New floor</p>
+        <h2>Ask Cloud Gemini</h2>
+        <p className="quiet">
+          Primary model {cloudModel}. If that call returns a server error, the studio asks {FALLBACK_CLOUD_MODEL} once and the badge names whichever model answered. The reply must be JSON. A local check rejects anything off the map or impossible.
+        </p>
+        <label className="field">
+          Difficulty
+          <select value={difficulty} onChange={(event) => onDifficulty(event.target.value as "intro" | "floor" | "delivery")}>
+            <option value="intro">Intro lane</option>
+            <option value="floor">Floor with racks</option>
+            <option value="delivery">Crate delivery</option>
+          </select>
+        </label>
+        <label className="field">
+          Note for the trainer
+          <input value={trainerRequest} onChange={(event) => onTrainerRequest(event.target.value)} placeholder="A tight turn beside bay two" />
+        </label>
+        <div className="row-actions">
+          <button type="button" className="btn primary" onClick={onGenerate} disabled={!firebaseReady || generating}>
+            {generating ? "Asking…" : "Generate a floor"}
+          </button>
+          <button type="button" className="btn ghost" onClick={onRejectSample}>Reject a bad sample</button>
+        </div>
+        {generationNote && <p className="ok-note">{generationNote}</p>}
+        {generationErrors.length > 0 && (
+          <div className="warn" role="alert">
+            <strong>Floor rejected</strong>
+            <ul>{generationErrors.map((error) => <li key={error}>{error}</li>)}</ul>
+          </div>
+        )}
+        <p className="quiet">{appCheck.note}</p>
+      </section>
+
+      <section className="panel">
+        <p className="eyebrow">Photograph</p>
+        <h2>Read the paper row</h2>
+        <p className="quiet">{capability ? capability.summary : "Checking this browser…"}</p>
+        {capability && capability.reasons.length > 0 && (
+          <ul className="reasons">{capability.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+        )}
+        <button type="button" className="btn tiny" onClick={onRefreshCapability}>Check again</button>
+        <label className="drop">
+          <input
+            type="file"
+            accept="image/png,image/jpeg"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) onFile(file);
+            }}
+          />
+          <span>{photo ? photo.name : "Drop a PNG or JPEG, or choose a synthetic row below."}</span>
+        </label>
+        {photo && <img className="preview" src={photo.url} alt={photo.fixtureId ? "Synthetic fixture loaded for reading" : "Photograph loaded for reading"} />}
+        <button type="button" className="btn primary" onClick={onRead} disabled={!canRead}>
+          {reading ?? "Read cards on this device"}
+        </button>
+        {!capability?.canAttempt && <p className="quiet">The read button stays off until multimodal Nano is actually available. Nothing is invented in its place.</p>}
+        {readError && <div className="warn" role="alert">{readError}</div>}
+        {readWarnings.length > 0 && <ul className="reasons">{readWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
+        <h3>Synthetic fixtures</h3>
+        <p className="quiet">{FIXTURE_PROVENANCE}</p>
+        <ul className="fixtures">
+          {fixtures.map((fixture) => (
+            <li key={fixture.id}>
+              <img src={fixture.file} alt="" />
+              <div>
+                <strong>{fixture.title}</strong>
+                <p>{fixture.caption}</p>
+                <div className="row-actions">
+                  <button type="button" className="btn tiny" onClick={() => onShowFixture(fixture)}>Load image</button>
+                  <button type="button" className="btn tiny" onClick={() => onEnterKey(fixture)}>Enter printed key</button>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="card-links">
+          {FIXTURE_CARDS.map((card) => (
+            <a key={card.id} href={card.file} target="_blank" rel="noreferrer">{card.title}</a>
+          ))}
+        </div>
+      </section>
+    </aside>
+  );
+}

@@ -1,0 +1,210 @@
+import type { InferenceSource } from "../domain/types.ts";
+
+/**
+ * Runtime values from firebase/ai InferenceMode and InferenceSource.
+ * Image reading is hard-wired to only_on_device. There is no cloud fallback.
+ */
+export const IMAGE_INFERENCE_MODE = "only_on_device" as const;
+export const CLOUD_INFERENCE_MODE = "only_in_cloud" as const;
+export const SOURCE_ON_DEVICE = "on_device" as const;
+export const SOURCE_IN_CLOUD = "in_cloud" as const;
+
+/**
+ * Cloud missions use gemini-3.5-flash. Live calls against this Firebase project
+ * on the free tier: gemini-2.5-flash is 404 for new users, gemini-4-neon is 429
+ * with quota 0 (billing required — not used), gemini-3.8-flash can 500 under load,
+ * and gemini-3.5-flash returned 200. Server errors fall back to gemini-3.8-flash.
+ */
+export const DEFAULT_CLOUD_MODEL = "gemini-3.5-flash";
+export const FALLBACK_CLOUD_MODEL = "gemini-3.8-flash";
+
+/** Public web config for the Spark project kinetile-studio-2026. Not a secret. Env vars override individual fields. */
+export const DEFAULT_FIREBASE_CONFIG: FirebaseWebConfig = {
+  apiKey: "AIzaSyCB8wpJGfGK8xvt8ufJK5T4EdPS8sLUUc4",
+  authDomain: "kinetile-studio-2026.firebaseapp.com",
+  projectId: "kinetile-studio-2026",
+  storageBucket: "kinetile-studio-2026.firebasestorage.app",
+  messagingSenderId: "744093422243",
+  appId: "1:744093422243:web:3ad27880054b7c46532516",
+};
+
+export const FIREBASE_FIELDS = [
+  ["VITE_FIREBASE_API_KEY", "apiKey"],
+  ["VITE_FIREBASE_AUTH_DOMAIN", "authDomain"],
+  ["VITE_FIREBASE_PROJECT_ID", "projectId"],
+  ["VITE_FIREBASE_STORAGE_BUCKET", "storageBucket"],
+  ["VITE_FIREBASE_MESSAGING_SENDER_ID", "messagingSenderId"],
+  ["VITE_FIREBASE_APP_ID", "appId"],
+] as const;
+
+export interface FirebaseWebConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket: string;
+  messagingSenderId: string;
+  appId: string;
+}
+
+export interface FirebaseConfigResult {
+  ok: true;
+  config: FirebaseWebConfig;
+  overridden: string[];
+}
+
+const PLACEHOLDER = /^(your-|replace|placeholder|todo|xxx)/i;
+
+/** Built-in web config, with any real VITE_FIREBASE_* values substituted. Placeholders are ignored. */
+export function readFirebaseConfig(env: Record<string, string | undefined>): FirebaseConfigResult {
+  const config: FirebaseWebConfig = { ...DEFAULT_FIREBASE_CONFIG };
+  const overridden: string[] = [];
+  for (const [envKey, field] of FIREBASE_FIELDS) {
+    const value = env[envKey]?.trim() ?? "";
+    if (!value || PLACEHOLDER.test(value)) continue;
+    config[field] = value;
+    overridden.push(envKey);
+  }
+  return { ok: true, config, overridden };
+}
+
+export function readCloudModel(env: Record<string, string | undefined>): string {
+  const override = env.VITE_GEMINI_CLOUD_MODEL?.trim();
+  if (!override || PLACEHOLDER.test(override)) return DEFAULT_CLOUD_MODEL;
+  return override;
+}
+
+export interface AppCheckConfig {
+  siteKey: string | null;
+  debugToken: string | null;
+  active: boolean;
+  note: string;
+}
+
+export function readAppCheck(env: Record<string, string | undefined>): AppCheckConfig {
+  const siteKey = env.VITE_FIREBASE_APPCHECK_SITE_KEY?.trim() ?? "";
+  const debugToken = env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN?.trim() ?? "";
+  const site = siteKey && !PLACEHOLDER.test(siteKey) ? siteKey : null;
+  const debug = debugToken && !PLACEHOLDER.test(debugToken) ? debugToken : null;
+  if (site && debug) {
+    return { siteKey: site, debugToken: debug, active: true, note: "App Check debug provider is configured for local development." };
+  }
+  if (site) {
+    return { siteKey: site, debugToken: null, active: true, note: "App Check is configured with a reCAPTCHA site key." };
+  }
+  if (debug) {
+    return {
+      siteKey: null,
+      debugToken: debug,
+      active: false,
+      note: "A debug token is set, but App Check still needs VITE_FIREBASE_APPCHECK_SITE_KEY before it can start.",
+    };
+  }
+  return {
+    siteKey: null,
+    debugToken: null,
+    active: false,
+    note: "App Check is not configured. Built-in floors and digital tiles still run. Cloud and on-device calls through Firebase need it once AI Logic enforces App Check.",
+  };
+}
+
+export interface HybridRequest {
+  mode: typeof IMAGE_INFERENCE_MODE | typeof CLOUD_INFERENCE_MODE;
+  allowsCloudFallback: false;
+  allowsOnDeviceFallback: false;
+  model?: string;
+}
+
+/** The only model options used for photographs. */
+export function imageModelRequest(): HybridRequest {
+  return {
+    mode: IMAGE_INFERENCE_MODE,
+    allowsCloudFallback: false,
+    allowsOnDeviceFallback: false,
+  };
+}
+
+/** The only model options used to invent a new floor. */
+export function cloudModelRequest(model: string): HybridRequest {
+  return {
+    mode: CLOUD_INFERENCE_MODE,
+    allowsCloudFallback: false,
+    allowsOnDeviceFallback: false,
+    model,
+  };
+}
+
+export type ImageAcceptance =
+  | { accept: true; source: "on-device-nano"; detail: string }
+  | { accept: false; reason: string };
+
+export function acceptImageInference(reported: string | null | undefined): ImageAcceptance {
+  if (reported === SOURCE_IN_CLOUD || reported === "IN_CLOUD") {
+    return {
+      accept: false,
+      reason: "The photograph was answered by a cloud model. KINETILE refuses that reading and will not fall back to the cloud.",
+    };
+  }
+  if (reported === SOURCE_ON_DEVICE || reported === "ON_DEVICE") {
+    return {
+      accept: true,
+      source: "on-device-nano",
+      detail: "Firebase AI Logic reported on-device inference. Gemini Nano read this photograph on this computer.",
+    };
+  }
+  if (reported == null || reported === "") {
+    return {
+      accept: true,
+      source: "on-device-nano",
+      detail:
+        "The request used InferenceMode.ONLY_ON_DEVICE and succeeded. The SDK did not echo inferenceSource. A cloud fallback would have thrown instead of returning a result.",
+    };
+  }
+  return {
+    accept: false,
+    reason: `Unexpected inference source “${reported}”. The photograph was discarded.`,
+  };
+}
+
+export type CloudAcceptance = { accept: true; detail: string } | { accept: false; reason: string };
+
+export function acceptCloudInference(reported: string | null | undefined): CloudAcceptance {
+  if (reported === SOURCE_ON_DEVICE || reported === "ON_DEVICE") {
+    return {
+      accept: false,
+      reason: "Mission generation came back from an on-device model. New floors are requested from Cloud Gemini only.",
+    };
+  }
+  if (reported === SOURCE_IN_CLOUD || reported === "IN_CLOUD") {
+    return { accept: true, detail: "Firebase AI Logic reported in-cloud inference." };
+  }
+  if (reported == null || reported === "") {
+    return {
+      accept: true,
+      detail: "The request used InferenceMode.ONLY_IN_CLOUD and succeeded. The SDK did not echo inferenceSource.",
+    };
+  }
+  return { accept: false, reason: `Unexpected inference source “${reported}”. The floor was discarded.` };
+}
+
+export const SOURCE_BADGES: Record<InferenceSource, { label: string; detail: string }> = {
+  "on-device-nano": {
+    label: "On-device Nano",
+    detail: "Read on this computer with Gemini Nano through Firebase AI Logic. Photographs never fall back to the cloud.",
+  },
+  "cloud-gemini": {
+    label: "Cloud Gemini",
+    detail: "Requested from Cloud Gemini through Firebase AI Logic, then accepted only if the local validator and BFS both pass.",
+  },
+  manual: {
+    label: "Manual",
+    detail: "Entered or edited by hand. No model produced this.",
+  },
+  "built-in": {
+    label: "Built-in",
+    detail: "Shipped with KINETILE. Available offline, with no model call.",
+  },
+};
+
+export function sourceBadge(source: InferenceSource): { source: InferenceSource; label: string; detail: string } {
+  return { source, ...SOURCE_BADGES[source] };
+}
