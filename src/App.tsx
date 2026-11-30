@@ -1,6 +1,7 @@
-import { FALLBACK_CLOUD_MODEL, sourceBadge } from "./ai/policy.ts";
+import { HYDROGEN_CLOUD_MODEL, sourceBadge } from "./ai/policy.ts";
 import { ComparisonPanel } from "./components/ComparisonPanel.tsx";
 import { Floor } from "./components/Floor.tsx";
+import { LabPanel } from "./components/LabPanel.tsx";
 import { SequenceRail } from "./components/SequenceRail.tsx";
 import { SideDesk } from "./components/SideDesk.tsx";
 import { useStudio } from "./studio/useStudio.ts";
@@ -13,14 +14,15 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <p className="eyebrow">Warehouse training floor</p>
+          <p className="eyebrow">The Physical Intelligence Laboratory</p>
           <h1>KINETILE</h1>
-          <p className="lede">Photograph a row of paper instruction cards. Confirm every tile. The floor runs the vehicle and stops on the card that would hit a rack.</p>
+          <p className="lede">Program reality. Simulate possibilities.</p>
         </div>
         <ol className="steps">
-          <li><span>1</span> Lay the cards</li>
-          <li><span>2</span> Confirm the reading</li>
-          <li><span>3</span> Run the floor</li>
+          <li><span>1</span> Program</li>
+          <li><span>2</span> Failure</li>
+          <li><span>3</span> Repair</li>
+          <li><span>4</span> Stress test</li>
         </ol>
         <div className="pills">
           <p className={studio.capability?.multimodalReady ? "pill ready" : "pill"} title={nano.detail}>
@@ -29,9 +31,13 @@ export default function App() {
           </p>
           <p className="pill" title={cloud.detail}>
             <strong>Cloud</strong>
-            {studio.missionSource === "cloud-gemini" && studio.answeredModel
-              ? `Answered by ${studio.answeredModel}`
-              : `${studio.backend.cloudModel}, fallback ${FALLBACK_CLOUD_MODEL}`}
+            {studio.missionSource === "recorded" && studio.answeredModel
+              ? `Recorded · modelVersion ${studio.answeredModel}`
+              : studio.missionSource === "cloud-gemini" && studio.answeredModel
+                ? `Answered by ${studio.answeredModel}`
+                : studio.backend.cloudLive
+                  ? `${HYDROGEN_CLOUD_MODEL}, then ${studio.backend.cloudModel}`
+                  : `Recorded missions. Live generation is off.`}
           </p>
           <p
             className={studio.appCheckStatus?.phase === "token obtained" ? "pill ready" : "pill"}
@@ -44,6 +50,7 @@ export default function App() {
             <strong>Floor</strong>
             {sourceBadge(studio.missionSource).label}
             {studio.missionSource === "cloud-gemini" && studio.answeredModel ? ` · ${studio.answeredModel}` : ""}
+            {studio.missionSource === "recorded" && studio.answeredModel ? ` · ${studio.answeredModel}` : ""}
           </p>
         </div>
       </header>
@@ -64,6 +71,8 @@ export default function App() {
           generationErrors={studio.generationErrors}
           generationNote={studio.generationNote}
           cloudModel={studio.backend.cloudModel}
+          cloudLive={studio.backend.cloudLive}
+          onRecorded={studio.installRecorded}
           answeredModel={studio.answeredModel}
           firebaseReady={studio.backend.firebase.ok}
           appCheck={studio.backend.appCheck}
@@ -91,6 +100,20 @@ export default function App() {
             onStep={studio.step}
             onReplay={studio.replay}
             onReset={studio.resetView}
+            onExperiment={studio.runExperiment}
+            failedRun={studio.failedRun}
+            repairedRun={studio.repairedRun}
+            divergeIndex={studio.divergeIndex}
+          />
+          <LabPanel
+            mission={studio.mission}
+            result={studio.result}
+            planDistance={studio.plan.distance}
+            repair={studio.repair}
+            stress={studio.stress}
+            stressSubject={studio.stressSubject}
+            onApplyRepair={studio.applyRepair}
+            onStress={studio.runStress}
           />
           <ComparisonPanel comparison={studio.comparison} />
         </div>

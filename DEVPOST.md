@@ -1,100 +1,92 @@
-# KINETILE — The Physical Programming Studio
+# KINETILE — The Physical Intelligence Laboratory
 
-**Tagline:** Photograph paper instruction cards, confirm the reading, and prove the route on a training floor.
+**Tagline:** Program reality. Simulate possibilities.
 
 **Platform:** Web (Chrome)
 
-**Project status:** New. Written for #BuildHybridAI 2026. No pre-existing app.
+**Project status:** Written for #BuildHybridAI 2026.
 
 **License:** MIT (`LICENSE`)
 
-**Demo video:** Not recorded yet. A two-minute script is in `DEMO_SCRIPT.md`. Judges should use that script; this file does not link a video that does not exist.
-
-**Hosted URL:** Not deployed. Run it locally at `http://localhost:4317` (see `README.md`). Firebase Hosting config is in `firebase.json` and `.firebaserc` for project `kinetile-studio-2026`.
+**Hosted URL:** https://kinetile-studio-2026.web.app — hosting config is in this repo. This build was not deployed from here.
 
 ## Text description
 
-KINETILE is a studio for people who teach warehouse vehicles with paper, not with a screen. A trainer prints numbered instruction cards — forward, turn left, turn right, reverse, pick, drop — and a student lays them in a row. The photograph of that row is read on the student’s computer by Gemini Nano through Firebase AI Logic. The student sees every card, including the ones Nano is unsure about, edits the row, and runs it on a training grid. The grid is deterministic. If a card would drive into a rack or off the floor, the run stops on that card. The student changes the card and runs again. The failed row and the corrected row stay on screen together.
+KINETILE is a laboratory for a vehicle that is programmed with paper. A trainer lays numbered cards — forward, turn left, turn right, reverse, pick, drop — and the floor runs that program. The simulation is the dominant surface. A model may read a photograph or, on a local machine, draft a new floor. The model does not decide whether the vehicle hits a rack.
 
-New training floors can be requested from Cloud Gemini. The model must answer with JSON. The app then checks the coordinates, the shape of the floor, and whether a route exists. The route check is a breadth-first search. An impossible floor is rejected and is not presented as a mission. Four built-in floors, digital tiles, and the simulator need no network and no model.
+The session is Program → Failure → Diagnosis → Verified Repair → Stress test.
 
-### How Firebase AI Logic is used
+**Program.** Digital tiles, a shipped trainee program, or a photograph. Photographs go to Gemini Nano on this computer through Firebase AI Logic (`InferenceMode.ONLY_ON_DEVICE`). There is no cloud fallback for an image. If Chrome has no multimodal Nano, the read button stays off. Recognition on the synthetic cards is still pending verification. No accuracy number is claimed.
 
-All model calls go through Firebase AI Logic (`firebase/ai`):
+**Failure.** The simulator is deterministic. A collision, an off-floor move, or an illegal pick or drop stops on that card. The failed trace is a dashed orange ghost, with a mark on the blocked cell.
+
+**Diagnosis.** A scorecard and an execution trace show the outcome, the failing card, and the breadth-first length of the shortest route. Those numbers come from this run.
+
+**Verified repair.** The search tries one card edit, then two, through the same simulator: replace, insert, or delete. It reports a repair only when the simulator reaches the goal, and it calls the search exhaustive only when the two-edit space was fully enumerated. Aisle Three’s trainee program has no such repair: the shortest route is 7 steps and the program is 4 cards. The panel says “No verified repair within 2 edits. The search was exhaustive.” First Bay’s trainee is repaired by one edit, card 2, Forward → Reverse. Apply repair appears only then.
+
+**Stress test.** After a program already succeeds, the lab adds one rack on every free cell that leaves the floor solvable and reruns that program. The scope is “exhaustive over all single added-rack variations that remain solvable.” The default experiment stresses the shortest route on Aisle Three, not the failed trainee program: tested 19, pass 14, fail 5. The first counterexample is column 5, row 3, card 6. A failing program is not given invented counts; tested, pass, and fail stay 0.
+
+### Firebase AI Logic
 
 ```ts
-getAI(app, { backend: new GoogleAIBackend() })
+getAI(app, { backend: new GoogleAIBackend(), useLimitedUseAppCheckTokens: false })
 ```
 
-**On device, photographs only.** `getGenerativeModel(ai, { mode: InferenceMode.ONLY_ON_DEVICE })`, with on-device options that expect English text and an image. PNG and JPEG only. If the call throws, it is not retried in the cloud. If the response reports in-cloud inference, the reading is discarded and is not badged as Nano. The header reports the real Prompt API state. When multimodal Gemini Nano is unavailable, the button stays disabled and the app says so.
+App Check uses reCAPTCHA Enterprise. The public site key is the default (`VITE_RECAPTCHA_SITE_KEY` overrides it). `ReCaptchaEnterpriseProvider` is initialized before `getAI`, with token refresh on. The header says whether a token was obtained or the exchange failed. The token is never shown. Localhost does not validate the key; `VITE_APPCHECK_DEBUG=true` only sets `self.FIREBASE_APPCHECK_DEBUG_TOKEN = true`. No debug token is shipped. Enforcement is a console switch after deploy, not something this build turns on.
 
-**In the cloud, new floors only.** `getGenerativeModel` with `InferenceMode.ONLY_IN_CLOUD`, JSON mime type, and a response schema. The primary model is `gemini-3.5-flash`. If that call returns HTTP 5xx, the studio asks `gemini-3.8-flash` once. The badge names the model that actually answered.
+### Recorded missions, and the EEA flag
 
-Live checks against this Firebase project (Gemini Developer API, free Spark tier):
+The production build leaves `VITE_CLOUD_LIVE` unset, so live Generate is off. In its place the desk lists **Recorded Gemini missions**: real prior responses, each with the requested model, response `modelVersion`, a timestamp, and a Recorded badge. Installing one validates the floor again with BFS in the browser.
 
-- `gemini-3.5-flash` returned HTTP 200. It is the primary model.
-- `gemini-3.8-flash` can return HTTP 500 when demand is high. It is only the server-error fallback.
-- `gemini-2.5-flash` returned HTTP 404 for new users. It is not used.
-- `gemini-4-neon` returned HTTP 429 because the free tier’s quota for it is 0. It needs billing. It is not used. Billing was not enabled.
+The note on that desk is: “Live cloud generation is disabled on this public demo to comply with Gemini API terms for EEA users; enable locally with VITE_CLOUD_LIVE=true.”
 
-404 and 429 do not switch models. Only a 5xx does.
+The catalog holds Open Corridor, from a `gemini-4-hydrogen` `generateContent` that returned HTTP 200 on 2026-11-30T20:16:17Z. `modelVersion` in that body is `gemini-4-hydrogen`. Response id `iNkNa8f9I8TH-sAPjL_1gA0`. Local BFS length 9. An earlier studio floor, Chicane Navigation, was not kept as JSON, so it is not presented as a recorded mission.
 
-The public web config for `kinetile-studio-2026` is the default. It is not a secret. Vite env vars can override each field. App Check is strictly optional: with no site key the app does not initialize it and does not block calls. This project’s AI Logic accepts `gemini-3.5-flash` with no App Check token. A site key and debug token can be set later; no debug token is committed. Built-in floors still run when a model call cannot.
+Set `VITE_CLOUD_LIVE=true` to call the cloud. The order is `gemini-4-hydrogen`, then `gemini-3.5-flash`. `gemini-3.8-flash` runs only after the last of those returns HTTP 5xx. A 404 or 429 does not switch to it. The UI and the console report response `modelVersion` when it is present and say when the SDK left it out.
 
-### Features
-
-- Paper-card photograph reader, on device only, with uncertain, ambiguous, and unreadable cards flagged.
-- Digital tiles: click to add, drag to reorder, edit any card.
-- A printable sheet of the six numbered command cards (`public/fixtures/sheet.png` and `sheet.pdf`) and three labeled synthetic sequence images. The upload control accepts those PNGs. The printed key is badged Manual, not as a model reading.
-- Four built-in warehouse floors, including a crate delivery.
-- Step, run, and replay on a large floor. Collisions and illegal picks or drops name the card.
-- Failed-versus-corrected comparison after the student changes the row.
-- Cloud mission drafts validated locally, including a solvability check. Invalid drafts are shown as errors and not installed.
-- Source badges: On-device Nano, Cloud Gemini (with the answering model), Manual, Built-in.
-
-### Value
-
-The people who stand to use this are warehouse trainers and vocational students. A wrong card on paper is cheap. A wrong card on a vehicle is not. Nano keeps the photograph on the machine in front of them. The cloud is used for the part that is not private and not time-critical: inventing the next exercise. The floor, not the model, decides whether the route is safe.
+On-device Nano is unchanged by this flag.
 
 ## Inspiration
 
-Paper command cards are already how some classrooms and training bays teach a sequence before anyone touches a robot. The missing piece is a fast, honest check: did we read the row the student actually laid down, and does that row survive the racks?
+Paper cards are already how some training bays teach a sequence before anyone drives a vehicle. The missing piece is an honest check: the program fails on a specific card, a small edit either repairs it or it does not, and one extra rack either breaks the route or it does not.
 
 ## What it does
 
-You pick a floor, lay or photograph a program, confirm the cards, and watch a vehicle try it. The run stops on the instruction that fails. You fix that card and see the two programs side by side.
+You run the first experiment and watch Aisle Three fail. The repair search reports that two edits are not enough. The stress test of the shortest route reports 19 floors, 14 that still succeed, and 5 that do not, and it names the first rack that breaks the route. You can lay your own program, apply a repair when one exists, and stress the cards on the table.
 
 ## How we built it
 
-Vite, TypeScript, and React. Firebase AI Logic for both inference modes. A pure TypeScript simulator, validator, parser, and BFS, covered by Vitest. Synthetic PNG fixtures drawn with Sharp. Warm industrial UI: ivory ground, graphite racks, orange as the primary, a little teal for the bay and the trail.
+Vite, TypeScript, and React. Firebase AI Logic for on-device photographs and, when the flag is on, for cloud floors. A pure TypeScript simulator, validator, parser, BFS, repair search, and stress test, covered by Vitest. Synthetic PNG fixtures. The floor stays the largest thing on the screen.
 
 ## Challenges
 
-On-device Chrome inference is easy to fake in a demo and wrong to fake in a product. The image path has no cloud client. The capability check is allowed to say “unavailable.”
+On-device Chrome inference is easy to fake and wrong to fake. The image path has no cloud client, and the capability check is allowed to say unavailable.
 
-Picking a cloud model on the free tier took live calls. Gemini 2.5 Flash is gone for new users (404). Gemini 4 Neon has no free quota (429, limit 0) and was not used, because turning on billing was not authorized. Gemini 3.8 Flash can 500 under load. Gemini 3.5 Flash answered. The studio uses that result and falls back only on server errors, then says which model answered.
+The public demo cannot offer a live Generate button to EEA users under the Gemini API terms, so the shipped build uses recorded responses and says so. `modelVersion` is on the raw HTTP body and is often missing from the Firebase SDK’s mapped response, so the UI does not pretend the requested id is the version.
+
+Aisle Three’s trainee program cannot be repaired in two edits. Showing “no repair” is the result. It is not a missing feature.
 
 ## Accomplishments
 
-A complete local studio: built-in floors, digital tiles, collision pinpointing, comparison, validated cloud drafts, and an on-device photo path that refuses to pretend. Unit tests cover the deterministic parts. See `TEST_RESULTS.md`.
+A laboratory loop from a paper-style program to a named failure, an exhaustive two-edit search, and a single-rack stress test with a counterexample. Unit tests cover those deterministic parts. See `TEST_RESULTS.md`.
 
 ## What we learned
 
-Hybrid inference is a product decision per feature, not a single mode for the whole app. Photographs stay on device because they are a picture of someone’s cards. Floor drafts can go to the cloud because they are not that picture, and because Nano is the wrong tool for authoring a level. The vehicle never needs a model at all.
+The useful hybrid split is by job. A photograph of someone’s cards stays on the device. A floor draft can be a recorded cloud response, checked again locally. The vehicle never needs a model: the simulator, the repair search, and the stress test are enough to say what the program does.
 
 ## What’s next
 
-- Record a Chrome run where Nano reads the printed sheet. App Check stays off unless a site key is added later.
-- Measure recognition on the synthetic fixtures and publish the misses. No accuracy figure is claimed today.
-- A one-page print sheet of the six cards for a training bay.
+- A Chrome session where Nano reads the printed sheet, with the misses written down. No accuracy figure until then.
+- Live generation stays opt-in with `VITE_CLOUD_LIVE=true`.
 
 ## Built with
 
-Firebase AI Logic, Gemini Nano (Chrome Prompt API), Gemini 3.5 Flash, Gemini 3.8 Flash as a 5xx fallback, Vite, TypeScript, React.
+Firebase AI Logic, reCAPTCHA Enterprise App Check, Gemini Nano (Chrome Prompt API, pending verification), recorded `gemini-4-hydrogen` mission JSON, Vite, TypeScript, React.
 
 ## What is not claimed
 
 - No recognition accuracy, latency, or user counts.
-- No production hosting.
+- This session did not deploy. The hosting URL is the configured site.
 - Nano output is not simulated in tests or in the UI.
-- Gemini 4 Neon was not used. The free tier has no quota for it.
+- Recorded missions are not new live calls, and a floor whose JSON was not saved is not in the catalog.
+- The stress numbers above are the shortest route on Aisle Three. They are not the failing trainee program.

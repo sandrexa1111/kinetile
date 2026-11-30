@@ -57,6 +57,7 @@ describe("inference policy", () => {
     expect(sourceBadge("on-device-nano").label).toBe("On-device Nano");
     expect(sourceBadge("cloud-gemini").label).toBe("Cloud Gemini");
     expect(sourceBadge("manual").label).toBe("Manual");
+    expect(sourceBadge("recorded").label).toBe("Recorded");
     expect(sourceBadge("built-in").label).toBe("Built-in");
     expect(acceptImageInference(SOURCE_IN_CLOUD).accept).toBe(false);
     expect(acceptImageInference("IN_CLOUD").accept).toBe(false);

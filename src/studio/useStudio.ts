@@ -7,6 +7,7 @@ import { shortestPath } from "../domain/bfs.ts";
 import { compareAttempts, type AttemptSnapshot, type Comparison } from "../domain/compare.ts";
 import { FIXTURE_SEQUENCES, type FixtureSequence } from "../domain/fixtures.ts";
 import { SEEDED_MISSIONS } from "../domain/missions.ts";
+import { RECORDED_MISSIONS, type RecordedMission } from "../domain/recordedMissions.ts";
 import { initialState } from "../domain/motion.ts";
 import { verifiedRepair, type VerifiedRepair } from "../domain/repair.ts";
 import { runProgram } from "../domain/simulator.ts";
@@ -53,6 +54,7 @@ function envRecord(): Record<string, string | undefined> {
     ...(env as unknown as Record<string, string | undefined>),
     VITE_RECAPTCHA_SITE_KEY: env.VITE_RECAPTCHA_SITE_KEY,
     VITE_APPCHECK_DEBUG: env.VITE_APPCHECK_DEBUG,
+    VITE_CLOUD_LIVE: env.VITE_CLOUD_LIVE,
   };
 }
 
@@ -109,6 +111,7 @@ export function useStudio() {
   const [generationNote, setGenerationNote] = useState<string | null>(null);
   const [answeredModel, setAnsweredModel] = useState<string | null>(null);
   const [stress, setStress] = useState<StressReport | null>(null);
+  const [stressSubject, setStressSubject] = useState<string | null>(null);
   const [appCheckStatus, setAppCheckStatus] = useState<AppCheckRuntimeStatus | null>(null);
   const [difficulty, setDifficulty] = useState<"intro" | "floor" | "delivery">("floor");
   const [trainerRequest, setTrainerRequest] = useState("");
@@ -167,6 +170,7 @@ export function useStudio() {
     setBaseline(null);
     setComparison(null);
     setStress(null);
+    setStressSubject(null);
   }, []);
 
   const markManual = useCallback((detail: string) => {
@@ -312,11 +316,57 @@ export function useStudio() {
     setPlaying(runResult.steps.length > 0);
     setComparison(compareAttempts(baseline, { commands: repair.commands, result: runResult, source: "manual", label: "Verified repair" }));
     setStress(null);
+    setStressSubject(null);
   }, [baseline, markManual, mission, repair]);
 
   const runStress = useCallback(() => {
+    setStressSubject("the program on the table");
     setStress(stressAddedRacks(mission, commandsOf(tiles)));
   }, [mission, tiles]);
+
+  const runExperiment = useCallback(() => {
+    const floor = SEEDED_MISSIONS.find((item) => item.id === "aisle-three") ?? SEEDED_MISSIONS[0];
+    if (!floor) return;
+    const nextTiles = floor.traineeAttempt.map((command) => handTile(command, "Trainee card for the first experiment."));
+    const runResult = runProgram(floor, floor.traineeAttempt);
+    const route = shortestPath(floor);
+    setMission(floor);
+    setMissionSource("built-in");
+    setMissionDetail("First experiment. Aisle Three, shipped with the studio. No model call.");
+    setTiles(nextTiles);
+    setSelectedId(nextTiles[0]?.id ?? null);
+    setSequenceSource("manual");
+    setSequenceDetail("Trainee attempt on Aisle Three. Typed with the floor, not recognized.");
+    setResult(runResult);
+    setCursor(runResult.steps.length);
+    setPlaying(false);
+    setBaseline({ commands: floor.traineeAttempt, result: runResult, source: "manual", label: "Trainee" });
+    setComparison(null);
+    setStress(stressAddedRacks(floor, route.commands));
+    setStressSubject("shortest route on Aisle Three");
+  }, []);
+
+  const installRecorded = useCallback(
+    (item: RecordedMission) => {
+      const validation = validateMission(item.mission);
+      if (!validation.ok || !validation.mission || !validation.plan) {
+        setGenerationErrors(validation.errors.length > 0 ? validation.errors : ["This recorded mission failed the local check."]);
+        setGenerationNote(null);
+        return;
+      }
+      setAnsweredModel(item.modelVersion);
+      setGenerationErrors([]);
+      setGenerationNote(
+        `Recorded ${item.recordedAt}. Requested ${item.requestedModel}. Response modelVersion: ${item.modelVersion}. BFS ${validation.plan.distance} steps.`,
+      );
+      chooseMission(
+        validation.mission,
+        "recorded",
+        `Recorded ${item.recordedAt}. Requested ${item.requestedModel}. Response modelVersion: ${item.modelVersion}. BFS checked in this browser: ${validation.plan.distance} steps.`,
+      );
+    },
+    [chooseMission],
+  );
 
   const resetView = useCallback(() => {
     setCursor(0);
@@ -456,8 +506,15 @@ export function useStudio() {
     comparison,
     repair,
     stress,
+    stressSubject,
     applyRepair,
     runStress,
+    runExperiment,
+    installRecorded,
+    recorded: RECORDED_MISSIONS,
+    failedRun: baseline && baseline.result.outcome !== "success" ? baseline.result : null,
+    repairedRun: repair?.found ? repair.result : null,
+    divergeIndex: repair?.found ? (repair.changes[0]?.index ?? null) : null,
     capability,
     appCheckStatus,
     photo,

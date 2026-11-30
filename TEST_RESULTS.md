@@ -1,38 +1,35 @@
 # Test results
 
-Recorded 2026-11-30. Command: `npm test` (`vitest run`). Vitest 5.1.2, Node v22.23.4.
+Recorded 2026-11-30. Command: `npm test` (`vitest run`). Vitest 5.1.2.
 
-**43 passed, 0 failed, 5 files.**
+**59 passed, 0 failed, 10 files.**
 
-These tests check the simulator, collision pinpointing, mission validation, BFS, the card parser, the photograph path’s refusal to call the cloud, inference-source badges, and cloud-model fallback. They do not measure Gemini Nano recognition accuracy. That needs a real on-device run and is still pending. No accuracy number is invented here.
+These tests check the simulator, collision pinpointing, mission validation, BFS, the card parser, verified repair, single-rack stress, the photograph path’s refusal to call the cloud, App Check init, the EEA cloud flag, live model order, `modelVersion`, and the recorded mission catalog. They do not measure Gemini Nano recognition accuracy. That needs a real on-device run and is still pending. No accuracy number is invented here.
 
 ## Last run
 
 ```
-✓ src/domain/parser.test.ts (7)
-✓ src/domain/simulator.test.ts (12)
-✓ src/ai/inference.test.ts (12)
-✓ src/domain/validate.test.ts (9)
-✓ src/ai/cloudFallback.test.ts (3)
-
-Test Files  5 passed (5)
-     Tests  43 passed (43)
+Test Files  10 passed (10)
+     Tests  59 passed (59)
 ```
 
-## What each group covers
+Files: `simulator.test.ts`, `repair.test.ts`, `stress.test.ts`, `validate.test.ts`, `parser.test.ts`, `inference.test.ts`, `cloudFallback.test.ts`, `cloudLive.test.ts`, `recordedMissions.test.ts`, `appCheckGuard.test.ts`.
 
-- **Simulator.** Same input, same trace. Turns, reverse, rack collisions, leaving the floor, unreadable cards, pick and drop, success and incomplete runs. Every seeded floor: the planner route succeeds and the trainee program fails on a known card. Failed-versus-corrected comparison.
-- **BFS.** Facing costs a step. A sealed bay is unsolvable. A delivery includes pick and drop. Repeated calls match.
-- **Validation.** Seeded floors pass. Out-of-bounds coordinates, malformed JSON, a crate without a dock, a navigate floor with a crate, an unsolvable floor, a step limit shorter than the shortest route, and overlapping cells are rejected.
-- **Parser.** Aliases, ambiguous marks (`turn`, `F/L`, `move left`), unreadable marks, fenced JSON, low or missing confidence, conflicting fields, gaps, duplicates.
-- **Image path.** `InferenceMode.ONLY_ON_DEVICE` only. No call when Nano or Firebase is unavailable. A thrown on-device call is not retried in the cloud. An in-cloud response is discarded and not labeled Nano.
-- **App Check.** With no site key, and with only a debug token, App Check stays inactive. A site key turns it on. The runtime calls `initializeAppCheck` only in that case, and missing App Check does not block a request.
-- **Cloud models.** Primary `gemini-3.5-flash`. Fallback `gemini-3.8-flash` only after HTTP 5xx, and the reply records which model answered. HTTP 404 and 429 do not switch models. `gemini-4-neon` is not a fallback: the free tier’s quota for it is 0.
+## Repair, ghost, and stress
+
+- **Verified repair** is implemented and tested. First Bay’s trainee: 1 edit, replace index 1 forward → reverse, program `[forward, reverse, forward, forward, forward]`, label `Verified repair (1 edit, exhaustive within ≤2 edits)`, optimal length 3, excess 2, simulator outcome success. Aisle Three’s trainee: found false, exhaustive true, label `No verified repair within 2 edits. The search was exhaustive.`
+- **Ghost overlay** draws in `Floor` when a failed run (and, when a repair exists, a repaired run) is passed in. The first experiment passes the Aisle Three failure. There is no repaired polyline on that floor because the search found none.
+- **Stress** is implemented and tested. A program that does not succeed returns tested 0, pass 0, fail 0. The hand-checked lane fixture names cell (1, 1). The default experiment stresses the Aisle Three shortest route: tested 19, pass 14, fail 5, first counterexample cell (4, 2), failing index 5.
+
+## What else is covered
+
+- **Simulator.** Same input, same trace. Turns, reverse, rack collisions, leaving the floor, unreadable cards, pick and drop. Every seeded floor: the planner route succeeds and the trainee program fails on a known card.
+- **Validation and parser.** Out-of-bounds floors, unsolvable floors, and ambiguous or unreadable card text are rejected or flagged. Nothing is invented to fill a gap.
+- **Image path.** `InferenceMode.ONLY_ON_DEVICE` only. A thrown on-device call is not retried in the cloud. An in-cloud response is discarded.
+- **App Check.** The Enterprise site key initializes `ReCaptchaEnterpriseProvider` before a model call. `VITE_RECAPTCHA_SITE_KEY` overrides it. `VITE_APPCHECK_DEBUG=true` is the only debug switch, and a token string is not stored.
+- **Cloud flag.** `VITE_CLOUD_LIVE` is off unless it is exactly `true`. Live order is `gemini-4-hydrogen`, then `gemini-3.5-flash`. `gemini-3.8-flash` runs only after a 5xx from the last candidate. 404 and 429 do not.
+- **Recorded catalog.** Open Corridor is rechecked with BFS (9 steps). Badge `Recorded`, `modelVersion` `gemini-4-hydrogen`, received `2026-11-30T20:16:17Z`.
 
 ## Not run
 
 - A live Gemini Nano reading of `public/fixtures/`. Pending a desktop Chrome session with the multimodal Prompt API flag and the on-device model downloaded.
-
-## Live cloud check
-
-A direct Firebase AI Logic `generateContent` to `gemini-3.5-flash`, with no App Check token, returned HTTP 200. The studio UI then generated the floor “Chicane Navigation”; the badge read Cloud Gemini · gemini-3.5-flash, and BFS accepted a 19-step route. Earlier results on this project still stand: `gemini-3.8-flash` can 500 under load, `gemini-2.5-flash` is 404, and `gemini-4-neon` is 429 with free-tier quota 0.

@@ -1,8 +1,10 @@
-# KINETILE
+# KINETILE — The Physical Intelligence Laboratory
 
-The physical programming studio. Trainers and students lay numbered paper instruction cards, photograph the row, confirm what was read, and run the program on a warehouse training floor before it ever reaches a vehicle.
+Program reality. Simulate possibilities.
 
-Photographs are read on this computer with Gemini Nano through Firebase AI Logic, and only on this computer. New floors are requested from Cloud Gemini, then rejected unless a local check can prove a route exists. The vehicle’s motion is ordinary deterministic code.
+KINETILE is a laboratory for a warehouse vehicle that is programmed with paper cards. You lay a program, the floor runs it, a collision stops on the failing card, a search looks for a verified repair, and a stress test asks whether that route still works when one more rack appears. The simulation is the product. The model is only a way to read cards or to draft a floor.
+
+Photographs are read on this computer with Gemini Nano through Firebase AI Logic, and only on this computer. Nano recognition on the synthetic cards is still pending verification. No accuracy number is claimed. The vehicle’s motion, the repair search, and the stress test are ordinary deterministic code.
 
 ## Run locally
 
@@ -54,30 +56,25 @@ getGenerativeModel(ai, { mode: InferenceMode.ONLY_ON_DEVICE, onDeviceParams })
 
 There is no cloud fallback on that path. A cloud `inferenceSource` is discarded and is never labeled as Nano.
 
-Training missions:
+Training missions, only when `VITE_CLOUD_LIVE=true`:
 
 ```ts
 getGenerativeModel(ai, {
   mode: InferenceMode.ONLY_IN_CLOUD,
   inCloudParams: {
-    model, // gemini-3.5-flash, or gemini-3.8-flash after a 5xx
+    model, // gemini-4-hydrogen, then gemini-3.5-flash; gemini-3.8-flash only after a 5xx
     generationConfig: { responseMimeType: "application/json", responseSchema },
   },
 })
 ```
 
-Live calls against this project’s Gemini Developer API, free tier:
+The public demo leaves `VITE_CLOUD_LIVE` unset, so it is false in the production build. Live Generate is replaced by **Recorded Gemini missions**. Each entry is a previously generated floor, stored with the requested model, the response `modelVersion`, and the time the body was received. The badge says **Recorded**. Opening one runs the local validator and BFS again in the browser. The catalog currently holds Open Corridor (`gemini-4-hydrogen`, `modelVersion` `gemini-4-hydrogen`, received `2026-11-30T20:16:17Z`, response id `iNkNa8f9I8TH-sAPjL_1gA0`). BFS length 9. An earlier floor titled Chicane Navigation was generated in the studio, but its coordinates were not saved, so it is not in the catalog.
 
-| Model | Result |
-| --- | --- |
-| `gemini-3.5-flash` | HTTP 200. This is the primary mission model. |
-| `gemini-3.8-flash` | Can return HTTP 500 under load. Used only as the fallback after a 5xx from the primary. |
-| `gemini-2.5-flash` | HTTP 404 for new users. Not used. |
-| `gemini-4-neon` | HTTP 429, free-tier quota limit 0. It needs billing. It is not used. |
+The panel says: “Live cloud generation is disabled on this public demo to comply with Gemini API terms for EEA users; enable locally with VITE_CLOUD_LIVE=true.”
 
-`VITE_GEMINI_CLOUD_MODEL` replaces the primary model. A 5xx from that primary still tries `gemini-3.8-flash` once. The floor badge names the model that actually answered (`Cloud Gemini · gemini-3.5-flash`, or `gemini-3.8-flash` after a fallback). 404 and 429 do not switch models.
+When that flag is exactly `true`, the live order is `gemini-4-hydrogen`, then `gemini-3.5-flash` (or `VITE_GEMINI_CLOUD_MODEL` in that second slot). Any failure of hydrogen tries the next candidate. `gemini-3.8-flash` is called only when the last candidate returns HTTP 5xx. A 404 or 429 from that last candidate does not switch. The UI and the console report response `modelVersion` when the body includes it, and they say it was absent when the SDK omits it. The requested id is not relabeled as `modelVersion`.
 
-Built-in floors, digital tiles, and the simulator work with no network. Cloud generation and on-device reading need the Firebase project.
+Built-in floors, digital tiles, repair, stress, and the simulator work with no network. On-device reading needs the Firebase project and Chrome. Live floor generation needs `VITE_CLOUD_LIVE=true`.
 
 ### App Check
 
@@ -102,13 +99,14 @@ Supported photograph types are PNG and JPEG.
 
 ## How a session works
 
-1. Pick a built-in floor, or ask Cloud Gemini for one. Invalid or unsolvable floors are rejected and are not installed.
-2. Lay digital tiles, load the trainee attempt, or photograph cards.
-3. Uncertain, ambiguous, and unreadable cards stay flagged. Confirm or edit them. Editing switches the program badge to **Manual**.
-4. Run the floor. A collision or a bad pick/drop stops on that card.
-5. Change the row and run again. The failed program and the later one are shown together.
+Program → Failure → Diagnosis → Verified Repair → Stress test.
 
-The shortest route button is a breadth-first search over position, facing, and whether the crate has been delivered. It is not a model.
+1. **Run your first experiment.** It loads the trainee program on Aisle Three, runs it, and stops on the collision. The dashed orange ghost is that failed trace.
+2. The verified-repair search tries every one-card edit, then every two-card edit, through the same simulator. Aisle Three’s four-card trainee has no repair inside that limit: the shortest route is 7 steps, and the search says so. The label is “No verified repair within 2 edits. The search was exhaustive.” First Bay’s trainee does have a one-edit repair (card 2, Forward → Reverse). Apply repair only appears when a repair was found.
+3. The stress test adds one rack on every free cell that stays solvable and reruns the program. It counts nothing when the program already fails. The experiment stresses the shortest route on Aisle Three, not the failed trainee program: tested 19, pass 14, fail 5. The first counterexample is column 5, row 3 (cell 4, 2), card 6, “Forward would strike the rack.”
+4. The execution trace is under the stress result. The scorecard shows only values this run computed.
+
+The shortest route is a breadth-first search over position, facing, and whether the crate has been delivered. It is not a model, and it is not labeled as a verified repair.
 
 ## Tests
 
@@ -132,6 +130,8 @@ The photograph control accepts PNG and JPEG, including those sequence images and
 
 - On-device reading needs desktop Chrome with the multimodal Prompt API flag and a downloaded Gemini Nano model. Other browsers are told so, plainly.
 - App Check initializes with the Enterprise site key. On localhost the token exchange fails until `VITE_APPCHECK_DEBUG=true` and the printed debug token is registered. Enforcement of App Check is controlled in the Firebase console.
-- A direct `generateContent` to `gemini-3.5-flash` from this workspace, with no App Check token, returned HTTP 200. The studio then installed “Chicane Navigation” from that model after BFS found a 19-step route. Invalid drafts are still rejected.
+- The public demo does not call Cloud Gemini. Recorded missions are prior responses, checked again locally. Enable live generation only with `VITE_CLOUD_LIVE=true`.
+- The Firebase JS SDK’s mapped response often drops `modelVersion`. The recorded Open Corridor entry has it because it was read from the raw HTTP body. A live call reports the field only when it is present.
+- A verified repair is a program the simulator can finish after one or two card edits. Aisle Three’s trainee cannot be repaired inside that budget. The search cap is 25,000 simulations; this floor finishes well under it.
 - Recognition accuracy of Nano on the synthetic cards has not been measured. No accuracy number is claimed.
-- The live app is https://kinetile-studio-2026.web.app.
+- The hosting config points at https://kinetile-studio-2026.web.app. This session did not deploy.

@@ -3,14 +3,15 @@ import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider, type AppChec
 import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode, Schema, type AI } from "firebase/ai";
 import type { CloudClient } from "./generateMission.ts";
 import type { ImageClient } from "./recognize.ts";
-import { generateWithCloudFallback } from "./cloudFallback.ts";
+import { generateWithCandidates, readModelVersion } from "./cloudFallback.ts";
 import { appCheckInitGuard } from "./appCheckGuard.ts";
-import { appCheckDebugEnabled, readAppCheck, readCloudModel, readFirebaseConfig, type AppCheckConfig, type FirebaseConfigResult } from "./policy.ts";
+import { appCheckDebugEnabled, liveModelCandidates, readAppCheck, readCloudLive, readCloudModel, readFirebaseConfig, type AppCheckConfig, type FirebaseConfigResult } from "./policy.ts";
 
 export interface StudioBackend {
   firebase: FirebaseConfigResult;
   appCheck: AppCheckConfig;
   cloudModel: string;
+  cloudLive: boolean;
 }
 
 let firebaseApp: FirebaseApp | null = null;
@@ -33,6 +34,7 @@ export function readStudioBackend(env: Record<string, string | undefined>): Stud
     firebase: readFirebaseConfig(env),
     appCheck: readAppCheck(env),
     cloudModel: readCloudModel(env),
+    cloudLive: readCloudLive(env),
   };
 }
 
@@ -122,7 +124,7 @@ function ensureAi(env: Record<string, string | undefined>): AI {
   const backend = readStudioBackend(env);
   if (!backend.firebase.ok) throw new Error("Firebase config is incomplete.");
   if (ai && firebaseApp) return ai;
-  firebaseApp = getApps().length > 0 ? getApp() : initializeApp({ ...backend.firebase.config, automaticDataCollectionEnabled: true });
+  firebaseApp = getApps().length > 0 ? getApp() : initializeApp(backend.firebase.config, { automaticDataCollectionEnabled: true });
   const guard = appCheckInitGuard(backend.appCheck);
   installDebugExchange(env);
   if (guard.initialize && guard.siteKey && !appCheckInstance) {
@@ -173,11 +175,22 @@ export function createImageClient(env: Record<string, string | undefined>, onPro
 export function createCloudClient(env: Record<string, string | undefined>): CloudClient {
   return {
     async generate(prompt) {
-      return generateWithCloudFallback(readCloudModel(env), async (modelName) => {
+      if (!readCloudLive(env)) {
+        throw new Error("Live cloud generation is disabled (VITE_CLOUD_LIVE is not true).");
+      }
+      const answered = await generateWithCandidates(liveModelCandidates(env), async (modelName) => {
         const model = getGenerativeModel(ensureAi(env), cloudHybridParams(modelName));
         const result = await model.generateContent(prompt);
-        return { text: result.response.text(), inferenceSource: sourceOf(result) };
+        const modelVersion = readModelVersion(result.response);
+        console.info("KINETILE cloud response", { requestedModel: modelName, modelVersion });
+        return { text: result.response.text(), inferenceSource: sourceOf(result), modelVersion };
       });
+      console.info("KINETILE cloud answer", {
+        requestedModel: answered.requestedModel,
+        modelVersion: answered.modelVersion,
+        fellBack: answered.fellBack,
+      });
+      return answered;
     },
   };
 }

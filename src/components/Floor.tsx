@@ -12,6 +12,7 @@ export function Floor({
   onStep,
   onReplay,
   onReset,
+  onExperiment,
   failedRun = null,
   repairedRun = null,
   divergeIndex = null,
@@ -25,6 +26,7 @@ export function Floor({
   onStep: () => void;
   onReplay: () => void;
   onReset: () => void;
+  onExperiment: () => void;
   failedRun?: RunResult | null;
   repairedRun?: RunResult | null;
   divergeIndex?: number | null;
@@ -118,7 +120,8 @@ export function Floor({
         </label>
       ) : null}
       <div className="controls">
-        <button type="button" className="btn primary" onClick={onRun}>Run the floor</button>
+        <button type="button" className="btn primary experiment" onClick={onExperiment}>Run your first experiment</button>
+        <button type="button" className="btn" onClick={onRun}>Run the floor</button>
         <button type="button" className="btn" onClick={onStep}>Step</button>
         <button type="button" className="btn" onClick={onReplay} disabled={!result}>Replay</button>
         <button type="button" className="btn ghost" onClick={onReset} disabled={!result}>Back to start</button>
@@ -191,7 +194,7 @@ function useGhost(
   const diverge = divergeIndex != null && divergeIndex < scrub ? pointAt(failedRun, divergeIndex, box.centers) : null;
 
   const node = (
-    <svg className="ghost" viewBox={`0 0 ${box.width} ${box.height}`} aria-hidden="true">
+    <svg className="trace-overlay" viewBox={`0 0 ${box.width} ${box.height}`} aria-hidden="true">
       {failed.points && <polyline className="ghost-fail" points={failed.points} />}
       {repaired.points && <polyline className="ghost-fix" points={repaired.points} />}
       {failed.mark && <Cross x={failed.mark.x} y={failed.mark.y} />}

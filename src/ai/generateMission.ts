@@ -5,7 +5,14 @@ import { acceptCloudInference } from "./policy.ts";
 import { missionPrompt } from "./prompts.ts";
 
 export interface CloudClient {
-  generate(prompt: string): Promise<{ text: string; inferenceSource: string | null; model: string; fellBack?: boolean }>;
+  generate(prompt: string): Promise<{
+    text: string;
+    inferenceSource: string | null;
+    model: string;
+    fellBack?: boolean;
+    requestedModel?: string;
+    modelVersion?: string | null;
+  }>;
 }
 
 export type MissionDraftResult =
@@ -26,7 +33,14 @@ export async function requestMission(input: {
     };
   }
 
-  let response: { text: string; inferenceSource: string | null; model: string; fellBack?: boolean };
+  let response: {
+    text: string;
+    inferenceSource: string | null;
+    model: string;
+    fellBack?: boolean;
+    requestedModel?: string;
+    modelVersion?: string | null;
+  };
   try {
     response = await input.client.generate(missionPrompt(input.difficulty, input.note));
   } catch (error) {
@@ -45,13 +59,17 @@ export async function requestMission(input: {
       raw: response.text,
     };
   }
+  const requested = response.requestedModel ?? response.model;
+  const version =
+    response.modelVersion && response.modelVersion.trim()
+      ? `Response modelVersion: ${response.modelVersion.trim()}.`
+      : "Response modelVersion was not included.";
+  const earlier = response.fellBack ? " An earlier candidate failed before this answer." : "";
   return {
     ok: true,
     mission: validation.mission,
     plan: validation.plan,
-    detail: response.fellBack
-      ? `${accepted.detail} ${response.model} answered after the primary model returned a server error. A deterministic BFS found a route of ${validation.plan.distance} steps.`
-      : `${accepted.detail} Answered by ${response.model}. A deterministic BFS found a route of ${validation.plan.distance} steps.`,
+    detail: `${accepted.detail} Requested ${requested}. ${version}${earlier} A deterministic BFS found a route of ${validation.plan.distance} steps.`,
     raw: response.text,
     model: response.model,
   };
