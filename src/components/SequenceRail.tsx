@@ -16,6 +16,10 @@ export function SequenceRail({
   onChange,
   onRemove,
   onReorder,
+  onMove,
+  onShare,
+  onExport,
+  shareNote,
   onClear,
   onTrainee,
   onPlanner,
@@ -34,6 +38,10 @@ export function SequenceRail({
   onChange: (command: Command) => void;
   onRemove: (id: string) => void;
   onReorder: (fromId: string, toId: string) => void;
+  onMove: (id: string, direction: -1 | 1) => void;
+  onShare: () => void;
+  onExport: () => void;
+  shareNote: string | null;
   onClear: () => void;
   onTrainee: () => void;
   onPlanner: () => void;
@@ -57,7 +65,11 @@ export function SequenceRail({
         <button type="button" className="btn small" onClick={onTrainee} disabled={!traineeAvailable}>Load trainee cards</button>
         <button type="button" className="btn small" onClick={onPlanner} disabled={!Number.isFinite(plannerDistance)}>Lay planner route</button>
         <button type="button" className="btn ghost small" onClick={onClear} disabled={tiles.length === 0}>Clear</button>
+        <button type="button" className="btn small" onClick={onShare}>Share</button>
+        <button type="button" className="btn small" onClick={onExport}>Export run report</button>
       </div>
+      {shareNote ? <p className="quiet">{shareNote}</p> : null}
+      <p className="quiet">Keys: F forward, L left, R right, B reverse, P pick, D drop. Enter runs. Backspace deletes. Arrow keys move the selected card.</p>
       {tiles.length === 0 ? (
         <div className="empty-cards">
           <span className="ghost-card" />
@@ -88,6 +100,10 @@ export function SequenceRail({
                     <em>{statusLabel(tile.status)}</em>
                   </button>
                   <button type="button" className="tile-x" aria-label={`Remove card ${index + 1}`} onClick={() => onRemove(tile.id)}>×</button>
+                  <div className="tile-moves">
+                    <button type="button" aria-label={`Move card ${index + 1} earlier`} disabled={index === 0} onClick={() => onMove(tile.id, -1)}>←</button>
+                    <button type="button" aria-label={`Move card ${index + 1} later`} disabled={index === tiles.length - 1} onClick={() => onMove(tile.id, 1)}>→</button>
+                  </div>
                 </article>
               </li>
             );

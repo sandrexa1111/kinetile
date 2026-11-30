@@ -1,4 +1,7 @@
+import { useState } from "react";
 import { EEA_CLOUD_NOTE, FALLBACK_CLOUD_MODEL, HYDROGEN_CLOUD_MODEL, NEON_CLOUD_MODEL, sourceBadge, type AppCheckConfig } from "../ai/policy.ts";
+import { FloorEditor } from "./FloorEditor.tsx";
+import type { SavedLab } from "../domain/lab.ts";
 import { RECORDED_MISSIONS, type RecordedMission } from "../domain/recordedMissions.ts";
 import { FIXTURE_CARDS, FIXTURE_PROVENANCE } from "../domain/fixtures.ts";
 import { SEEDED_MISSIONS } from "../domain/missions.ts";
@@ -40,6 +43,12 @@ export function SideDesk({
   readError,
   readWarnings,
   fixtures,
+  labs,
+  labNote,
+  onSaveLab,
+  onOpenLab,
+  onDeleteLab,
+  onInstallFloor,
 }: {
   mission: Mission;
   missionSource: InferenceSource;
@@ -73,7 +82,14 @@ export function SideDesk({
   readError: string | null;
   readWarnings: string[];
   fixtures: FixtureSequence[];
+  labs: SavedLab[];
+  labNote: string | null;
+  onSaveLab: () => void;
+  onOpenLab: (id: string) => void;
+  onDeleteLab: (id: string) => void;
+  onInstallFloor: (mission: Mission) => void;
 }) {
+  const [editorOpen, setEditorOpen] = useState(false);
   const floorBadge = sourceBadge(missionSource);
   const canRead = Boolean(photo) && Boolean(capability?.canAttempt) && firebaseReady && !reading;
   return (
@@ -100,6 +116,29 @@ export function SideDesk({
           {" · "}
           limit {mission.maxSteps}
         </p>
+        <div className="row-actions">
+          <button type="button" className="btn small primary" onClick={() => setEditorOpen((open) => !open)}>New floor</button>
+          <button type="button" className="btn small" onClick={onSaveLab}>Save to My lab</button>
+        </div>
+        {editorOpen ? <FloorEditor onSave={onInstallFloor} onClose={() => setEditorOpen(false)} /> : null}
+        {labNote ? <p className="quiet">{labNote}</p> : null}
+        <section className="my-lab" aria-label="My lab">
+          <h3>My lab</h3>
+          {labs.length === 0 ? <p className="quiet">Nothing saved on this computer yet.</p> : (
+            <ul className="mission-list">
+              {labs.map((lab) => (
+                <li key={lab.id}>
+                  <strong>{lab.title}</strong>
+                  <span className="quiet">{lab.program.length} cards</span>
+                  <div className="row-actions">
+                    <button type="button" className="btn tiny" onClick={() => onOpenLab(lab.id)}>Open</button>
+                    <button type="button" className="btn tiny ghost" onClick={() => onDeleteLab(lab.id)}>Delete</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
         <ul className="mission-list">
           {SEEDED_MISSIONS.map((item) => (
             <li key={item.id}>
