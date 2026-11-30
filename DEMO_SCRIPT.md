@@ -24,6 +24,6 @@ If the pill says Nano is unavailable: “This browser does not have multimodal G
 
 ## 1:40–2:00 — A floor from the cloud, or a rejected one
 
-Click **Reject a bad sample**. The errors appear and the floor does not change. If Firebase answers: click **Generate a floor**, then point at **Cloud Gemini · gemini-3.5-flash** (or `gemini-3.8-flash` if the primary returned a server error). Say that Gemini 4 Neon was not used because the free tier has no quota for it.
+Click **Reject a bad sample**. The errors appear and the floor does not change. App Check is off unless a site key is set, so **Generate a floor** is not blocked. If Firebase answers, point at **Cloud Gemini · gemini-3.5-flash** (or `gemini-3.8-flash` if the primary returned a server error). Say that Gemini 4 Neon was not used because the free tier has no quota for it. The printable numbered cards are `public/fixtures/sheet.png` and `sheet.pdf`.
 
 Close on the bay: “The cards are the program. The floor tells the truth.”

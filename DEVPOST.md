@@ -39,13 +39,13 @@ Live checks against this Firebase project (Gemini Developer API, free Spark tier
 
 404 and 429 do not switch models. Only a 5xx does.
 
-The public web config for `kinetile-studio-2026` is the default. It is not a secret. Vite env vars can override each field. App Check is supported when a reCAPTCHA site key is set, including a debug token for localhost. No debug token is committed. Built-in floors still run when a model call cannot.
+The public web config for `kinetile-studio-2026` is the default. It is not a secret. Vite env vars can override each field. App Check is strictly optional: with no site key the app does not initialize it and does not block calls. This project’s AI Logic accepts `gemini-3.5-flash` with no App Check token. A site key and debug token can be set later; no debug token is committed. Built-in floors still run when a model call cannot.
 
 ### Features
 
 - Paper-card photograph reader, on device only, with uncertain, ambiguous, and unreadable cards flagged.
 - Digital tiles: click to add, drag to reorder, edit any card.
-- Synthetic printable cards and arranged rows, labeled as generated artwork, plus a printed key that is badged Manual rather than as a model reading.
+- A printable sheet of the six numbered command cards (`public/fixtures/sheet.png` and `sheet.pdf`) and three labeled synthetic sequence images. The upload control accepts those PNGs. The printed key is badged Manual, not as a model reading.
 - Four built-in warehouse floors, including a crate delivery.
 - Step, run, and replay on a large floor. Collisions and illegal picks or drops name the card.
 - Failed-versus-corrected comparison after the student changes the row.
@@ -84,7 +84,7 @@ Hybrid inference is a product decision per feature, not a single mode for the wh
 
 ## What’s next
 
-- Register an App Check debug token and record a Chrome run where Nano reads a printed row.
+- Record a Chrome run where Nano reads the printed sheet. App Check stays off unless a site key is added later.
 - Measure recognition on the synthetic fixtures and publish the misses. No accuracy figure is claimed today.
 - A one-page print sheet of the six cards for a training bay.
 

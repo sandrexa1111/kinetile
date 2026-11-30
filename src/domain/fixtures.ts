@@ -71,5 +71,10 @@ export const FIXTURE_SEQUENCES: FixtureSequence[] = [
   ),
 ];
 
+export const FIXTURE_SHEET = {
+  png: "/fixtures/sheet.png",
+  pdf: "/fixtures/sheet.pdf",
+} as const;
+
 export const FIXTURE_PROVENANCE =
-  "These PNG files are vector artwork drawn by scripts/generate-fixtures.ts. They are not photographs of paper, people, or a warehouse. Each image is labeled synthetic in the picture and in this catalog.";
+  "These PNG files are vector artwork drawn by scripts/generate-fixtures.ts. They are not photographs of paper, people, or a warehouse. Each image is labeled synthetic in the picture and in this catalog. public/fixtures/sheet.png and sheet.pdf are the numbered command cards, ready to print.";

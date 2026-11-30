@@ -96,14 +96,14 @@ export function readAppCheck(env: Record<string, string | undefined>): AppCheckC
       siteKey: null,
       debugToken: debug,
       active: false,
-      note: "A debug token is set, but App Check still needs VITE_FIREBASE_APPCHECK_SITE_KEY before it can start.",
+      note: "App Check stays off until VITE_FIREBASE_APPCHECK_SITE_KEY is set. A debug token alone does not start it, and calls are not blocked.",
     };
   }
   return {
     siteKey: null,
     debugToken: null,
     active: false,
-    note: "App Check is not configured. Built-in floors and digital tiles still run. Cloud and on-device calls through Firebase need it once AI Logic enforces App Check.",
+    note: "App Check is optional and is not initialized. Calls are not blocked.",
   };
 }
 

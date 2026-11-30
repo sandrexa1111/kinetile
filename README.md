@@ -81,12 +81,14 @@ Built-in floors, digital tiles, and the simulator work with no network. Cloud ge
 
 ### App Check
 
-Firebase AI Logic enforces App Check. This build does not ship a site key or a debug token. Set these in `.env.local` when you are ready, and register the debug token in the Firebase console under App Check. Never commit the token.
+App Check is strictly optional. With no site key, the app does not call `initializeAppCheck` and does not send an App Check token. Calls are not blocked. A live request to `gemini-3.5-flash` on this project succeeds without a token.
+
+Set these in `.env.local` only if you want reCAPTCHA App Check. Never commit a debug token.
 
 - `VITE_FIREBASE_APPCHECK_SITE_KEY`
 - `VITE_FIREBASE_APPCHECK_DEBUG_TOKEN` (`true` to print a new token, or a registered token)
 
-Until App Check is set up, a cloud or on-device call may be rejected. The studio reports that error. It does not invent a reading or a floor.
+A debug token without a site key does not turn App Check on.
 
 ## On-device Nano in Chrome
 
@@ -123,12 +125,18 @@ npm test
 
 ## Fixture provenance
 
-`public/fixtures/` is vector artwork from `scripts/generate-fixtures.ts`. The files are not photographs. Every card and every arranged row is labeled **SYNTHETIC FIXTURE**. “Enter printed key” copies that artwork’s known order and badges it **Manual**.
+`public/fixtures/` is vector artwork from `scripts/generate-fixtures.ts`. The files are not photographs. Every card and every arranged row is labeled **SYNTHETIC FIXTURE**.
+
+- `public/fixtures/sheet.png` and `public/fixtures/sheet.pdf` — the six command cards, numbered 1–6, on one printable sheet.
+- `public/fixtures/sequences/aisle-trainee.png`, `aisle-planner.png`, and `smudged-row.png` — three labeled arranged rows.
+- `public/fixtures/cards/` — one card per command, plus a smudge with no command word.
+
+The photograph control accepts PNG and JPEG, including those sequence images and the sheet PNG, by file picker or drag and drop. “Enter printed key” copies a sequence’s known order and badges it **Manual**.
 
 ## Limitations
 
 - On-device reading needs desktop Chrome with the multimodal Prompt API flag and a downloaded Gemini Nano model. Other browsers are told so, plainly.
-- App Check is optional in config and is not initialized until a site key is present. Enforced AI Logic calls can fail until a debug token is registered.
-- Mission generation was not re-measured in this workspace after the model change. The model choice follows live calls already made against this Firebase project.
+- App Check is optional. It is not initialized, and model calls are not blocked, unless `VITE_FIREBASE_APPCHECK_SITE_KEY` is set.
+- A direct `generateContent` to `gemini-3.5-flash` from this workspace, with no App Check token, returned HTTP 200. The studio then installed “Chicane Navigation” from that model after BFS found a 19-step route. Invalid drafts are still rejected.
 - Recognition accuracy of Nano on the synthetic cards has not been measured. No accuracy number is claimed.
 - Nothing in this repo has been deployed.

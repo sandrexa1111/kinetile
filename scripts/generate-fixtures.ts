@@ -1,4 +1,5 @@
-import { mkdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import sharp from "sharp";
 import { FIXTURE_CARDS, FIXTURE_SEQUENCES } from "../src/domain/fixtures.ts";
@@ -77,6 +78,51 @@ async function main(): Promise<void> {
       .composite([{ input: caption, left: 0, top: 8 }, ...composites])
       .png()
       .toFile(file);
+  }
+
+  const commands = FIXTURE_CARDS.filter((card) => card.command !== "smudge");
+  const sheetCards = await Promise.all(
+    commands.map(async (card, index) => cardPng(card.command, String(index + 1), 360, 510)),
+  );
+  const sheetWidth = 48 + 3 * 380;
+  const sheetHeight = 120 + 2 * 540;
+  const sheet = await sharp({
+    create: { width: sheetWidth, height: sheetHeight, channels: 4, background: { r: 243, g: 238, b: 228, alpha: 1 } },
+  })
+    .composite([
+      {
+        input: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${sheetWidth}" height="90">
+  <text x="36" y="42" font-family="Noto Serif, serif" font-size="28" fill="#241F1A">KINETILE command cards</text>
+  <text x="36" y="72" font-family="Noto Sans, sans-serif" font-size="16" fill="#5E564C">SYNTHETIC FIXTURE — print and cut. Not a photograph.</text>
+</svg>`),
+        left: 0,
+        top: 8,
+      },
+      ...sheetCards.map((input, index) => ({
+        input,
+        left: 36 + (index % 3) * 380,
+        top: 110 + Math.floor(index / 3) * 540,
+      })),
+    ])
+    .png()
+    .toBuffer();
+  const sheetPng = resolve(out, "sheet.png");
+  const sheetPdf = resolve(out, "sheet.pdf");
+  const sheetHtml = resolve(out, "sheet.print.html");
+  await sharp(sheet).toFile(sheetPng);
+  writeFileSync(
+    sheetHtml,
+    `<!doctype html><meta charset="utf-8"><title>KINETILE command cards</title><style>@page{margin:12mm}body{margin:0}img{width:100%}</style><img src="sheet.png" alt="Numbered synthetic command cards">`,
+  );
+  const printed = spawnSync(
+    "google-chrome",
+    ["--headless", "--disable-gpu", "--no-sandbox", "--no-pdf-header-footer", `--print-to-pdf=${sheetPdf}`, `file://${sheetHtml}`],
+    { stdio: "inherit", timeout: 15000 },
+  );
+  if (existsSync(sheetHtml)) unlinkSync(sheetHtml);
+  if (!existsSync(sheetPdf) || (printed.status !== 0 && printed.signal !== "SIGTERM")) {
+    throw new Error("Could not write the printable card sheet PDF.");
   }
 }
 

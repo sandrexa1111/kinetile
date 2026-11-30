@@ -156,16 +156,24 @@ export function SideDesk({
           <ul className="reasons">{capability.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
         )}
         <button type="button" className="btn tiny" onClick={onRefreshCapability}>Check again</button>
-        <label className="drop">
+        <label
+          className="drop"
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault();
+            const file = event.dataTransfer.files[0];
+            if (file) onFile(file);
+          }}
+        >
           <input
             type="file"
-            accept="image/png,image/jpeg"
+            accept="image/png,image/jpeg,.png,.jpg,.jpeg"
             onChange={(event) => {
               const file = event.target.files?.[0];
               if (file) onFile(file);
             }}
           />
-          <span>{photo ? photo.name : "Drop a PNG or JPEG, or choose a synthetic row below."}</span>
+          <span>{photo ? photo.name : "Drop a PNG or JPEG, including a synthetic row or the card sheet."}</span>
         </label>
         {photo && <img className="preview" src={photo.url} alt={photo.fixtureId ? "Synthetic fixture loaded for reading" : "Photograph loaded for reading"} />}
         <button type="button" className="btn primary" onClick={onRead} disabled={!canRead}>
@@ -192,6 +200,8 @@ export function SideDesk({
           ))}
         </ul>
         <div className="card-links">
+          <a href="/fixtures/sheet.png" target="_blank" rel="noreferrer">Printable card sheet</a>
+          <a href="/fixtures/sheet.pdf" target="_blank" rel="noreferrer">Sheet PDF</a>
           {FIXTURE_CARDS.map((card) => (
             <a key={card.id} href={card.file} target="_blank" rel="noreferrer">{card.title}</a>
           ))}

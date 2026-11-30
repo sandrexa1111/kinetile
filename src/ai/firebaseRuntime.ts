@@ -110,6 +110,7 @@ function ensureAi(env: Record<string, string | undefined>): AI {
   if (!backend.firebase.ok) throw new Error("Firebase config is incomplete.");
   if (ai && firebaseApp) return ai;
   firebaseApp = getApps().length > 0 ? getApp() : initializeApp(backend.firebase.config);
+  // Strictly optional. No site key means do not call initializeAppCheck and do not attach a token.
   if (backend.appCheck.active && backend.appCheck.siteKey) {
     const debug = backend.appCheck.debugToken;
     if (debug) {
