@@ -23,7 +23,7 @@ npm run build
 npm run preview
 ```
 
-`npm run preview` serves `dist/` at [http://localhost:4317](http://localhost:4317). Firebase Hosting is configured in `firebase.json` (`public: dist`, SPA rewrite) and `.firebaserc` (project `kinetile-studio-2026`). This repo does not deploy.
+`npm run preview` serves `dist/` at [http://localhost:4317](http://localhost:4317). Firebase Hosting is configured in `firebase.json` (`site`: `kinetile-studio-2026`, `public: dist`, SPA rewrite) and `.firebaserc` (project `kinetile-studio-2026`). The live app is [https://kinetile-studio-2026.web.app](https://kinetile-studio-2026.web.app).
 
 Regenerate the synthetic card artwork with `npm run fixtures`. The PNGs in `public/fixtures/` are already committed.
 
