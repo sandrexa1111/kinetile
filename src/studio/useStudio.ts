@@ -112,6 +112,9 @@ export function useStudio() {
   const [answeredModel, setAnsweredModel] = useState<string | null>(null);
   const [stress, setStress] = useState<StressReport | null>(null);
   const [stressSubject, setStressSubject] = useState<string | null>(null);
+  const [bfsRun, setBfsRun] = useState<RunResult | null>(null);
+  const [modelVersion, setModelVersion] = useState<string | null>(null);
+  const [cloudNotice, setCloudNotice] = useState<string | null>(null);
   const [appCheckStatus, setAppCheckStatus] = useState<AppCheckRuntimeStatus | null>(null);
   const [difficulty, setDifficulty] = useState<"intro" | "floor" | "delivery">("floor");
   const [trainerRequest, setTrainerRequest] = useState("");
@@ -171,6 +174,7 @@ export function useStudio() {
     setComparison(null);
     setStress(null);
     setStressSubject(null);
+    setBfsRun(null);
   }, []);
 
   const markManual = useCallback((detail: string) => {
@@ -329,10 +333,10 @@ export function useStudio() {
     if (!floor) return;
     const nextTiles = floor.traineeAttempt.map((command) => handTile(command, "Trainee card for the first experiment."));
     const runResult = runProgram(floor, floor.traineeAttempt);
-    const route = shortestPath(floor);
+    const repairNow = verifiedRepair(floor, floor.traineeAttempt);
     setMission(floor);
     setMissionSource("built-in");
-    setMissionDetail("First experiment. Aisle Three, shipped with the studio. No model call.");
+    setMissionDetail("First experiment. Aisle Three. The repair comes from the search, not from a saved answer.");
     setTiles(nextTiles);
     setSelectedId(nextTiles[0]?.id ?? null);
     setSequenceSource("manual");
@@ -342,9 +346,24 @@ export function useStudio() {
     setPlaying(false);
     setBaseline({ commands: floor.traineeAttempt, result: runResult, source: "manual", label: "Trainee" });
     setComparison(null);
-    setStress(stressAddedRacks(floor, route.commands));
-    setStressSubject("shortest route on Aisle Three");
+    setBfsRun(null);
+    if (repairNow.found && repairNow.commands) {
+      setStress(stressAddedRacks(floor, repairNow.commands));
+      setStressSubject("verified repair on Aisle Three");
+    } else {
+      setStress(null);
+      setStressSubject(null);
+    }
   }, []);
+
+  const useShortestRoute = useCallback(() => {
+    const route = shortestPath(mission);
+    if (!route.solvable) return;
+    const runResult = runProgram(mission, route.commands);
+    setBfsRun(runResult);
+    setStress(stressAddedRacks(mission, route.commands));
+    setStressSubject("verified shortest route (BFS)");
+  }, [mission]);
 
   const installRecorded = useCallback(
     (item: RecordedMission) => {
@@ -355,6 +374,8 @@ export function useStudio() {
         return;
       }
       setAnsweredModel(item.modelVersion);
+      setModelVersion(item.modelVersion);
+      setCloudNotice(null);
       setGenerationErrors([]);
       setGenerationNote(
         `Recorded ${item.recordedAt}. Requested ${item.requestedModel}. Response modelVersion: ${item.modelVersion}. BFS ${validation.plan.distance} steps.`,
@@ -470,7 +491,9 @@ export function useStudio() {
       return;
     }
     setCustomMission(outcome.mission);
-    setAnsweredModel(outcome.model);
+    setAnsweredModel(outcome.modelVersion);
+    setModelVersion(outcome.modelVersion);
+    setCloudNotice(outcome.notices[0] ?? null);
     chooseMission(outcome.mission, "cloud-gemini", outcome.detail);
     setGenerationNote(outcome.detail);
   }, [backend.firebase.ok, chooseMission, difficulty, trainerRequest]);
@@ -510,7 +533,9 @@ export function useStudio() {
     applyRepair,
     runStress,
     runExperiment,
+    useShortestRoute,
     installRecorded,
+    bfsRun,
     recorded: RECORDED_MISSIONS,
     failedRun: baseline && baseline.result.outcome !== "success" ? baseline.result : null,
     repairedRun: repair?.found ? repair.result : null,
@@ -525,6 +550,8 @@ export function useStudio() {
     generationErrors,
     generationNote,
     answeredModel,
+    modelVersion,
+    cloudNotice,
     difficulty,
     setDifficulty,
     trainerRequest,

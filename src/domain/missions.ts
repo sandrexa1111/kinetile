@@ -8,7 +8,7 @@ export const SEEDED_MISSIONS: SeededMission[] = [
   {
     id: "aisle-three",
     title: "Aisle Three",
-    briefing: "The night crew left three cards and a left turn. The rack says they turned early.",
+    briefing: "The night crew reached the end of the rack, then turned the wrong way.",
     trainerNote: "Stay east until the rack ends, then turn north into the bay.",
     kind: "navigate",
     width: 6,
@@ -23,8 +23,8 @@ export const SEEDED_MISSIONS: SeededMission[] = [
     crate: null,
     dock: null,
     maxSteps: 20,
-    traineeAttempt: ["forward", "forward", "turn_left", "forward"],
-    traineeFailIndex: 3,
+    traineeAttempt: ["forward", "forward", "forward", "forward", "turn_right", "forward", "forward"],
+    traineeFailIndex: 5,
   },
   {
     id: "first-bay",

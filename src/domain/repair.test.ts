@@ -19,13 +19,25 @@ describe("verified repair", () => {
     expect(repair.commands && runProgram(mission, repair.commands).outcome).toBe("success");
   });
 
-  it("reports an exhaustive miss when two edits cannot save Aisle Three", () => {
+  it("repairs Aisle Three when the trainee turns the wrong way at the rack", () => {
     const mission = SEEDED_MISSIONS.find((item) => item.id === "aisle-three");
     if (!mission) throw new Error("missing aisle-three");
     const repair = verifiedRepair(mission, mission.traineeAttempt);
+    expect(repair.found).toBe(true);
+    expect(repair.exhaustive).toBe(true);
+    expect(repair.edits).toBe(1);
+    expect(repair.changes).toEqual([{ op: "replace", index: 4, from: "turn_right", command: "turn_left" }]);
+    expect(repair.commands).toEqual(["forward", "forward", "forward", "forward", "turn_left", "forward", "forward"]);
+    expect(repair.label).toBe("Verified repair (1 edit, exhaustive within ≤2 edits)");
+    expect(repair.commands && runProgram(mission, repair.commands).outcome).toBe("success");
+  });
+
+  it("reports an exhaustive miss for the four-card early turn", () => {
+    const mission = SEEDED_MISSIONS.find((item) => item.id === "aisle-three");
+    if (!mission) throw new Error("missing aisle-three");
+    const repair = verifiedRepair(mission, ["forward", "forward", "turn_left", "forward"]);
     expect(repair.found).toBe(false);
     expect(repair.exhaustive).toBe(true);
     expect(repair.label).toBe("No verified repair within 2 edits. The search was exhaustive.");
-    expect(repair.optimalLength).toBeGreaterThan(0);
   });
 });

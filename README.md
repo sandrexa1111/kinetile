@@ -62,7 +62,7 @@ Training missions, only when `VITE_CLOUD_LIVE=true`:
 getGenerativeModel(ai, {
   mode: InferenceMode.ONLY_IN_CLOUD,
   inCloudParams: {
-    model, // gemini-4-hydrogen, then gemini-3.5-flash; gemini-3.8-flash only after a 5xx
+    model, // gemini-4-neon, then gemini-4-hydrogen, then gemini-3.5-flash; gemini-3.8-flash only after a 5xx
     generationConfig: { responseMimeType: "application/json", responseSchema },
   },
 })
@@ -72,7 +72,7 @@ The public demo leaves `VITE_CLOUD_LIVE` unset, so it is false in the production
 
 The panel says: “Live cloud generation is disabled on this public demo to comply with Gemini API terms for EEA users; enable locally with VITE_CLOUD_LIVE=true.”
 
-When that flag is exactly `true`, the live order is `gemini-4-hydrogen`, then `gemini-3.5-flash` (or `VITE_GEMINI_CLOUD_MODEL` in that second slot). Any failure of hydrogen tries the next candidate. `gemini-3.8-flash` is called only when the last candidate returns HTTP 5xx. A 404 or 429 from that last candidate does not switch. The UI and the console report response `modelVersion` when the body includes it, and they say it was absent when the SDK omits it. The requested id is not relabeled as `modelVersion`.
+When that flag is exactly `true`, the live order is `gemini-4-neon`, then `gemini-4-hydrogen`, then `gemini-3.5-flash` (or `VITE_GEMINI_CLOUD_MODEL` in the last slot). A 429 or 403 from Neon falls through and the studio says “Neon unavailable on this project (requires Blaze)”. It names Neon as the answer only when response `modelVersion` itself says so. `gemini-3.8-flash` is called only when the last candidate returns HTTP 5xx. A 404 or 429 from that last candidate does not switch. The UI and the console report response `modelVersion` when the body includes it, and they say it was absent when the SDK omits it.
 
 Built-in floors, digital tiles, repair, stress, and the simulator work with no network. On-device reading needs the Firebase project and Chrome. Live floor generation needs `VITE_CLOUD_LIVE=true`.
 
@@ -102,8 +102,8 @@ Supported photograph types are PNG and JPEG.
 Program → Failure → Diagnosis → Verified Repair → Stress test.
 
 1. **Run your first experiment.** It loads the trainee program on Aisle Three, runs it, and stops on the collision. The dashed orange ghost is that failed trace.
-2. The verified-repair search tries every one-card edit, then every two-card edit, through the same simulator. Aisle Three’s four-card trainee has no repair inside that limit: the shortest route is 7 steps, and the search says so. The label is “No verified repair within 2 edits. The search was exhaustive.” First Bay’s trainee does have a one-edit repair (card 2, Forward → Reverse). Apply repair only appears when a repair was found.
-3. The stress test adds one rack on every free cell that stays solvable and reruns the program. It counts nothing when the program already fails. The experiment stresses the shortest route on Aisle Three, not the failed trainee program: tested 19, pass 14, fail 5. The first counterexample is column 5, row 3 (cell 4, 2), card 6, “Forward would strike the rack.”
+2. The verified-repair search tries every one-card edit, then every two-card edit, through the same simulator. The Aisle Three trainee turns right at the end of the rack. The search repairs that with one edit, card 5, Turn right → Turn left. The label is “Verified repair (1 edit, exhaustive within ≤2 edits)”. A shorter four-card early turn still has no repair inside two edits. If a search finds nothing, the floor offers “Use verified shortest route (BFS)”, labeled as BFS, so the ghost can still show a corrected path.
+3. The stress test adds one rack on every free cell that stays solvable and reruns the program. It counts nothing when the program already fails. The experiment stresses the verified repair on Aisle Three: tested 19, pass 14, fail 5. The first counterexample is column 5, row 3 (cell 4, 2), card 6, “Forward would strike the rack.”
 4. The execution trace is under the stress result. The scorecard shows only values this run computed.
 
 The shortest route is a breadth-first search over position, facing, and whether the crate has been delivered. It is not a model, and it is not labeled as a verified repair.

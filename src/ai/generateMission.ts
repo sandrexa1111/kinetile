@@ -12,11 +12,12 @@ export interface CloudClient {
     fellBack?: boolean;
     requestedModel?: string;
     modelVersion?: string | null;
+    notices?: string[];
   }>;
 }
 
 export type MissionDraftResult =
-  | { ok: true; mission: Mission; plan: Plan; detail: string; raw: string; model: string }
+  | { ok: true; mission: Mission; plan: Plan; detail: string; raw: string; model: string; modelVersion: string | null; notices: string[] }
   | { ok: false; errors: string[]; raw: string | null };
 
 export async function requestMission(input: {
@@ -40,6 +41,7 @@ export async function requestMission(input: {
     fellBack?: boolean;
     requestedModel?: string;
     modelVersion?: string | null;
+    notices?: string[];
   };
   try {
     response = await input.client.generate(missionPrompt(input.difficulty, input.note));
@@ -59,19 +61,20 @@ export async function requestMission(input: {
       raw: response.text,
     };
   }
-  const requested = response.requestedModel ?? response.model;
-  const version =
-    response.modelVersion && response.modelVersion.trim()
-      ? `Response modelVersion: ${response.modelVersion.trim()}.`
-      : "Response modelVersion was not included.";
+  const modelVersion = response.modelVersion?.trim() || null;
+  const requested = response.requestedModel || response.model;
+  const version = modelVersion ? `Response modelVersion: ${modelVersion}.` : "Response modelVersion was not included.";
   const earlier = response.fellBack ? " An earlier candidate failed before this answer." : "";
+  const note = response.notices?.length ? ` ${response.notices.join(" ")}` : "";
   return {
     ok: true,
     mission: validation.mission,
     plan: validation.plan,
-    detail: `${accepted.detail} Requested ${requested}. ${version}${earlier} A deterministic BFS found a route of ${validation.plan.distance} steps.`,
+    detail: `${accepted.detail} Requested ${requested}. ${version}${note}${earlier} A deterministic BFS found a route of ${validation.plan.distance} steps.`,
     raw: response.text,
-    model: response.model,
+    model: modelVersion ?? requested,
+    modelVersion,
+    notices: response.notices ?? [],
   };
 }
 

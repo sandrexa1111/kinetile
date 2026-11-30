@@ -22,9 +22,9 @@ The session is Program → Failure → Diagnosis → Verified Repair → Stress 
 
 **Diagnosis.** A scorecard and an execution trace show the outcome, the failing card, and the breadth-first length of the shortest route. Those numbers come from this run.
 
-**Verified repair.** The search tries one card edit, then two, through the same simulator: replace, insert, or delete. It reports a repair only when the simulator reaches the goal, and it calls the search exhaustive only when the two-edit space was fully enumerated. Aisle Three’s trainee program has no such repair: the shortest route is 7 steps and the program is 4 cards. The panel says “No verified repair within 2 edits. The search was exhaustive.” First Bay’s trainee is repaired by one edit, card 2, Forward → Reverse. Apply repair appears only then.
+**Verified repair.** The search tries one card edit, then two, through the same simulator: replace, insert, or delete. It reports a repair only when the simulator reaches the goal, and it calls the search exhaustive only when the two-edit space was fully enumerated. The Aisle Three trainee turns right at the end of the rack. The search repairs that with one edit, card 5, Turn right → Turn left. A four-card early turn on the same floor still has no repair inside two edits. In that case the floor offers “Use verified shortest route (BFS)”, labeled as BFS.
 
-**Stress test.** After a program already succeeds, the lab adds one rack on every free cell that leaves the floor solvable and reruns that program. The scope is “exhaustive over all single added-rack variations that remain solvable.” The default experiment stresses the shortest route on Aisle Three, not the failed trainee program: tested 19, pass 14, fail 5. The first counterexample is column 5, row 3, card 6. A failing program is not given invented counts; tested, pass, and fail stay 0.
+**Stress test.** After a program already succeeds, the lab adds one rack on every free cell that leaves the floor solvable and reruns that program. The scope is “exhaustive over all single added-rack variations that remain solvable.” The default experiment stresses the verified repair on Aisle Three: tested 19, pass 14, fail 5. The first counterexample is column 5, row 3, card 6. A failing program is not given invented counts; tested, pass, and fail stay 0.
 
 ### Firebase AI Logic
 

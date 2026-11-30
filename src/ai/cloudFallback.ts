@@ -1,4 +1,4 @@
-import { FALLBACK_CLOUD_MODEL } from "./policy.ts";
+import { FALLBACK_CLOUD_MODEL, NEON_CLOUD_MODEL, NEON_UNAVAILABLE_NOTE } from "./policy.ts";
 
 export interface CloudReply {
   text: string;
@@ -11,6 +11,7 @@ export interface AnsweredCloudReply extends CloudReply {
   fellBack: boolean;
   requestedModel?: string;
   modelVersion: string | null;
+  notices: string[];
 }
 
 /** True only for HTTP 5xx. 404 and 429 must not switch models. */
@@ -53,12 +54,12 @@ export async function generateWithCloudFallback(
 ): Promise<AnsweredCloudReply> {
   try {
     const result = await call(primary);
-    return pack(result, primary, false);
+    return pack(result, primary, false, []);
   } catch (error) {
     if (primary === fallback || !shouldFallbackCloudModel(error)) throw error;
     try {
       const result = await call(fallback);
-      return pack(result, fallback, true);
+      return pack(result, fallback, true, []);
     } catch (fallbackError) {
       const primaryStatus = cloudErrorStatus(error);
       const fallbackStatus = cloudErrorStatus(fallbackError);
@@ -81,28 +82,31 @@ export async function generateWithCandidates(
 ): Promise<AnsweredCloudReply> {
   const list = [...new Set(candidates.filter((model) => model.trim().length > 0))];
   if (list.length === 0) throw new Error("No cloud model candidates.");
+  const notices: string[] = [];
   let lastError: unknown = new Error("Cloud generation failed.");
   for (let index = 0; index < list.length; index += 1) {
     const requested = list[index] ?? "";
     try {
-      return pack(await call(requested), requested, index > 0);
+      return pack(await call(requested), requested, index > 0, notices);
     } catch (error) {
       lastError = error;
+      noteNeonBlock(requested, error, notices);
       if (index < list.length - 1) continue;
-      if (!shouldFallbackCloudModel(error) || list.includes(serverFallback)) throw error;
+      if (!shouldFallbackCloudModel(error) || list.includes(serverFallback)) throw withNotices(error, notices);
       try {
-        return pack(await call(serverFallback), serverFallback, true);
+        return pack(await call(serverFallback), serverFallback, true, notices);
       } catch (fallbackError) {
         const primaryStatus = cloudErrorStatus(error);
         const fallbackStatus = cloudErrorStatus(fallbackError);
         const fallbackMessage = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
+        const note = notices.length ? `${notices.join(" ")} ` : "";
         throw new Error(
-          `${requested} returned ${primaryStatus ?? "a server error"}. Fallback ${serverFallback} also failed${fallbackStatus ? ` (${fallbackStatus})` : ""}: ${fallbackMessage}`,
+          `${note}${requested} returned ${primaryStatus ?? "a server error"}. Fallback ${serverFallback} also failed${fallbackStatus ? ` (${fallbackStatus})` : ""}: ${fallbackMessage}`,
         );
       }
     }
   }
-  throw lastError;
+  throw withNotices(lastError, notices);
 }
 
 export function readModelVersion(value: unknown): string | null {
@@ -117,7 +121,22 @@ export function readModelVersion(value: unknown): string | null {
   return null;
 }
 
-function pack(result: CloudReply, requested: string, fellBack: boolean): AnsweredCloudReply {
+function pack(result: CloudReply, requested: string, fellBack: boolean, notices: string[]): AnsweredCloudReply {
   const modelVersion = result.modelVersion?.trim() || null;
-  return { ...result, modelVersion, requestedModel: requested, model: modelVersion ?? requested, fellBack };
+  const model = modelVersion ?? (requested === NEON_CLOUD_MODEL ? "" : requested);
+  return { ...result, modelVersion, requestedModel: requested, model, fellBack, notices: [...notices] };
+}
+
+function noteNeonBlock(requested: string, error: unknown, notices: string[]): void {
+  if (requested !== NEON_CLOUD_MODEL || notices.includes(NEON_UNAVAILABLE_NOTE)) return;
+  const status = cloudErrorStatus(error);
+  if (status === 429 || status === 403) notices.push(NEON_UNAVAILABLE_NOTE);
+}
+
+function withNotices(error: unknown, notices: string[]): Error {
+  const message = error instanceof Error ? error.message : String(error);
+  if (notices.length === 0 || message.includes(NEON_UNAVAILABLE_NOTE)) {
+    return error instanceof Error ? error : new Error(message);
+  }
+  return new Error(`${notices.join(" ")} ${message}`);
 }

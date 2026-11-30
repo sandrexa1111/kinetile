@@ -10,11 +10,11 @@ Point at the header: Nano status, Cloud “Recorded missions. Live generation is
 
 ## 0:20–1:05 — First experiment
 
-Click **Run your first experiment**. The trainee program loads on Aisle Three and the vehicle stops on the rack. The dashed orange line is the failed trace. The repair panel says there is no verified repair within two edits, and that the search was exhaustive. The shortest route is 7 steps. That route is not labeled as a repair.
+Click **Run your first experiment**. The trainee program loads on Aisle Three and the vehicle leaves the floor. The dashed line is the failure. The solid line is the verified repair: one edit, card 5, Turn right to Turn left. The stress test under the floor is that repaired program.
 
 ## 1:05–1:30 — Stress test
 
-The same experiment already stressed the shortest route, not the failed program. Read the counts on screen: tested, pass, fail, and the first counterexample. Then click **Stress the program on the table** and show that the failing trainee program is not given a rack count.
+Read the stress counts on screen: tested, pass, fail, and the first counterexample. The subject line says verified repair. Then click **Stress the program on the table** and show that the failing trainee program is not given a rack count.
 
 ## 1:30–1:50 — Paper, without faking Nano
 

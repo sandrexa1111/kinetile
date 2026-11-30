@@ -17,8 +17,9 @@ export const SOURCE_IN_CLOUD = "in_cloud" as const;
  */
 export const DEFAULT_CLOUD_MODEL = "gemini-3.5-flash";
 export const FALLBACK_CLOUD_MODEL = "gemini-3.8-flash";
-/** First candidate when live cloud generation is turned on locally. */
+export const NEON_CLOUD_MODEL = "gemini-4-neon";
 export const HYDROGEN_CLOUD_MODEL = "gemini-4-hydrogen";
+export const NEON_UNAVAILABLE_NOTE = "Neon unavailable on this project (requires Blaze)";
 
 export const EEA_CLOUD_NOTE =
   "Live cloud generation is disabled on this public demo to comply with Gemini API terms for EEA users; enable locally with VITE_CLOUD_LIVE=true.";
@@ -81,14 +82,18 @@ export function readCloudLive(env: Record<string, string | undefined>): boolean 
 }
 
 /**
- * Live local-dev order: gemini-4-hydrogen, then gemini-3.5-flash
- * (or VITE_GEMINI_CLOUD_MODEL when that override is set). gemini-3.8-flash
- * is not in this list; it is only the 5xx fallback after the last candidate.
+ * Live local-dev order: gemini-4-neon, then gemini-4-hydrogen, then gemini-3.5-flash
+ * (or VITE_GEMINI_CLOUD_MODEL in the last slot). gemini-3.8-flash is only the 5xx fallback.
  */
 export function liveModelCandidates(env: Record<string, string | undefined>): string[] {
   const override = env.VITE_GEMINI_CLOUD_MODEL?.trim() ?? "";
-  const second = override && !PLACEHOLDER.test(override) ? override : DEFAULT_CLOUD_MODEL;
-  return [...new Set([HYDROGEN_CLOUD_MODEL, second])];
+  const last = override && !PLACEHOLDER.test(override) ? override : DEFAULT_CLOUD_MODEL;
+  return [...new Set([NEON_CLOUD_MODEL, HYDROGEN_CLOUD_MODEL, last])];
+}
+
+/** True only when the response body itself names Neon. A requested id is not enough. */
+export function neonAnswered(modelVersion: string | null | undefined): boolean {
+  return Boolean(modelVersion && modelVersion.toLowerCase().includes("gemini-4-neon"));
 }
 
 export function readCloudModel(env: Record<string, string | undefined>): string {

@@ -12,6 +12,8 @@ export function LabPanel({
   stressSubject,
   onApplyRepair,
   onStress,
+  onUseRoute,
+  routeActive,
 }: {
   mission: Mission;
   result: RunResult | null;
@@ -21,7 +23,10 @@ export function LabPanel({
   stressSubject: string | null;
   onApplyRepair: () => void;
   onStress: () => void;
+  onUseRoute: () => void;
+  routeActive: boolean;
 }) {
+  if (!result) return null;
   return (
     <section className="lab" aria-label="Laboratory">
       <div className="scorecard">
@@ -69,7 +74,12 @@ export function LabPanel({
                 ))}
               </ol>
             ) : (
-              <p className="quiet">No repaired program to diff. The cards on the table are unchanged.</p>
+              <p className="quiet">No repaired program inside two edits.</p>
+            )}
+            {!repair.found && (
+              <button type="button" className="btn" onClick={onUseRoute}>
+                {routeActive ? "Shortest route is on the floor" : "Use verified shortest route (BFS)"}
+              </button>
             )}
             {repair.found && (
               <button type="button" className="btn primary" onClick={onApplyRepair}>
