@@ -18,6 +18,9 @@ export const SOURCE_IN_CLOUD = "in_cloud" as const;
 export const DEFAULT_CLOUD_MODEL = "gemini-3.5-flash";
 export const FALLBACK_CLOUD_MODEL = "gemini-3.8-flash";
 
+/** Public reCAPTCHA Enterprise score key for kinetile-studio-2026.web.app and .firebaseapp.com. */
+export const DEFAULT_RECAPTCHA_SITE_KEY = "6Lf7MzouAAAAALVBobqoffyfa-wqPjeYXCmpNU9W";
+
 /** Public web config for the Spark project kinetile-studio-2026. Not a secret. Env vars override individual fields. */
 export const DEFAULT_FIREBASE_CONFIG: FirebaseWebConfig = {
   apiKey: "AIzaSyCB8wpJGfGK8xvt8ufJK5T4EdPS8sLUUc4",
@@ -77,33 +80,30 @@ export interface AppCheckConfig {
   siteKey: string | null;
   debugToken: string | null;
   active: boolean;
+  /** Exact panel copy when the reCAPTCHA key is absent. */
+  status: "App Check not configured" | "App Check on";
   note: string;
 }
 
+/** True only for the literal flag. This never reads or returns a debug token. */
+export function appCheckDebugEnabled(env: Record<string, string | undefined>): boolean {
+  return env.VITE_APPCHECK_DEBUG?.trim() === "true";
+}
+
 export function readAppCheck(env: Record<string, string | undefined>): AppCheckConfig {
-  const siteKey = env.VITE_FIREBASE_APPCHECK_SITE_KEY?.trim() ?? "";
-  const debugToken = env.VITE_FIREBASE_APPCHECK_DEBUG_TOKEN?.trim() ?? "";
-  const site = siteKey && !PLACEHOLDER.test(siteKey) ? siteKey : null;
-  const debug = debugToken && !PLACEHOLDER.test(debugToken) ? debugToken : null;
-  if (site && debug) {
-    return { siteKey: site, debugToken: debug, active: true, note: "App Check debug provider is configured for local development." };
-  }
-  if (site) {
-    return { siteKey: site, debugToken: null, active: true, note: "App Check is configured with a reCAPTCHA site key." };
-  }
-  if (debug) {
-    return {
-      siteKey: null,
-      debugToken: debug,
-      active: false,
-      note: "App Check stays off until VITE_FIREBASE_APPCHECK_SITE_KEY is set. A debug token alone does not start it, and calls are not blocked.",
-    };
-  }
+  const recaptcha = env.VITE_RECAPTCHA_SITE_KEY?.trim() ?? "";
+  const legacy = env.VITE_FIREBASE_APPCHECK_SITE_KEY?.trim() ?? "";
+  const override = [recaptcha, legacy].find((value) => value && !PLACEHOLDER.test(value)) ?? "";
+  const site = override || DEFAULT_RECAPTCHA_SITE_KEY;
+  const debug = appCheckDebugEnabled(env);
   return {
-    siteKey: null,
+    siteKey: site,
     debugToken: null,
-    active: false,
-    note: "App Check is optional and is not initialized. Calls are not blocked.",
+    active: true,
+    status: "App Check on",
+    note: debug
+      ? "App Check is on with the localhost debug exchange. No debug token is shipped in the build."
+      : "App Check uses reCAPTCHA Enterprise. Token refresh is on. Enforcement is separate from this build.",
   };
 }
 

@@ -81,14 +81,9 @@ Built-in floors, digital tiles, and the simulator work with no network. Cloud ge
 
 ### App Check
 
-App Check is strictly optional. With no site key, the app does not call `initializeAppCheck` and does not send an App Check token. Calls are not blocked. A live request to `gemini-3.5-flash` on this project succeeds without a token.
+The public reCAPTCHA Enterprise score key is the default. It is initialized with `ReCaptchaEnterpriseProvider` before `getAI`, with token refresh on. `VITE_RECAPTCHA_SITE_KEY` overrides that key at build time. The header reports whether a token was obtained or the exchange failed. The token itself is never shown.
 
-Set these in `.env.local` only if you want reCAPTCHA App Check. Never commit a debug token.
-
-- `VITE_FIREBASE_APPCHECK_SITE_KEY`
-- `VITE_FIREBASE_APPCHECK_DEBUG_TOKEN` (`true` to print a new token, or a registered token)
-
-A debug token without a site key does not turn App Check on.
+The key is registered for `kinetile-studio-2026.web.app` and `kinetile-studio-2026.firebaseapp.com`. It does not validate on localhost. For local model calls, set `VITE_APPCHECK_DEBUG=true`. That sets `self.FIREBASE_APPCHECK_DEBUG_TOKEN = true` and nothing else. Do not commit a debug token. Register the token the browser prints in the Firebase console.
 
 ## On-device Nano in Chrome
 
@@ -136,7 +131,7 @@ The photograph control accepts PNG and JPEG, including those sequence images and
 ## Limitations
 
 - On-device reading needs desktop Chrome with the multimodal Prompt API flag and a downloaded Gemini Nano model. Other browsers are told so, plainly.
-- App Check is optional. It is not initialized, and model calls are not blocked, unless `VITE_FIREBASE_APPCHECK_SITE_KEY` is set.
+- App Check initializes with the Enterprise site key. On localhost the token exchange fails until `VITE_APPCHECK_DEBUG=true` and the printed debug token is registered. Enforcement of App Check is controlled in the Firebase console.
 - A direct `generateContent` to `gemini-3.5-flash` from this workspace, with no App Check token, returned HTTP 200. The studio then installed “Chicane Navigation” from that model after BFS found a 19-step route. Invalid drafts are still rejected.
 - Recognition accuracy of Nano on the synthetic cards has not been measured. No accuracy number is claimed.
 - The live app is https://kinetile-studio-2026.web.app.

@@ -33,6 +33,13 @@ export default function App() {
               ? `Answered by ${studio.answeredModel}`
               : `${studio.backend.cloudModel}, fallback ${FALLBACK_CLOUD_MODEL}`}
           </p>
+          <p
+            className={studio.appCheckStatus?.phase === "token obtained" ? "pill ready" : "pill"}
+            title={studio.appCheckStatus?.detail ?? "Asking App Check for a token."}
+          >
+            <strong>App Check</strong>
+            {studio.appCheckStatus ? studio.appCheckStatus.phase : "Checking…"}
+          </p>
           <p className="pill" title={studio.missionDetail}>
             <strong>Floor</strong>
             {sourceBadge(studio.missionSource).label}

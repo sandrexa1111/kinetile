@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createCloudClient, createImageClient, readStudioBackend, type StudioBackend } from "../ai/firebaseRuntime.ts";
+import { createCloudClient, createImageClient, readStudioBackend, refreshAppCheckStatus, type AppCheckRuntimeStatus, type StudioBackend } from "../ai/firebaseRuntime.ts";
 import { requestMission } from "../ai/generateMission.ts";
 import { probeOnDeviceCapability, type CapabilityReport } from "../ai/capability.ts";
 import { recognizeCards } from "../ai/recognize.ts";
@@ -8,7 +8,9 @@ import { compareAttempts, type AttemptSnapshot, type Comparison } from "../domai
 import { FIXTURE_SEQUENCES, type FixtureSequence } from "../domain/fixtures.ts";
 import { SEEDED_MISSIONS } from "../domain/missions.ts";
 import { initialState } from "../domain/motion.ts";
+import { verifiedRepair, type VerifiedRepair } from "../domain/repair.ts";
 import { runProgram } from "../domain/simulator.ts";
+import { stressAddedRacks, type StressReport } from "../domain/stress.ts";
 import type { Command, InferenceSource, Mission, ParsedTile, RobotState, RunResult, TileReadStatus } from "../domain/types.ts";
 import { validateMission } from "../domain/validate.ts";
 import { fileToInlineImage, type InlineImage } from "./images.ts";
@@ -46,7 +48,12 @@ const INVALID_SAMPLE = {
 };
 
 function envRecord(): Record<string, string | undefined> {
-  return import.meta.env as unknown as Record<string, string | undefined>;
+  const env = import.meta.env;
+  return {
+    ...(env as unknown as Record<string, string | undefined>),
+    VITE_RECAPTCHA_SITE_KEY: env.VITE_RECAPTCHA_SITE_KEY,
+    VITE_APPCHECK_DEBUG: env.VITE_APPCHECK_DEBUG,
+  };
 }
 
 function uid(): string {
@@ -101,16 +108,25 @@ export function useStudio() {
   const [generationErrors, setGenerationErrors] = useState<string[]>([]);
   const [generationNote, setGenerationNote] = useState<string | null>(null);
   const [answeredModel, setAnsweredModel] = useState<string | null>(null);
+  const [stress, setStress] = useState<StressReport | null>(null);
+  const [appCheckStatus, setAppCheckStatus] = useState<AppCheckRuntimeStatus | null>(null);
   const [difficulty, setDifficulty] = useState<"intro" | "floor" | "delivery">("floor");
   const [trainerRequest, setTrainerRequest] = useState("");
 
   const plan = useMemo(() => shortestPath(mission), [mission]);
+  const repair = useMemo<VerifiedRepair | null>(() => {
+    if (!baseline || baseline.result.outcome === "success") return null;
+    return verifiedRepair(mission, baseline.commands);
+  }, [baseline, mission]);
   const seeded = SEEDED_MISSIONS.find((item) => item.id === mission.id) ?? null;
 
   useEffect(() => {
     let cancelled = false;
     void probeOnDeviceCapability().then((report) => {
       if (!cancelled) setCapability(report);
+    });
+    void refreshAppCheckStatus(envRecord()).then((status) => {
+      if (!cancelled) setAppCheckStatus(status);
     });
     return () => {
       cancelled = true;
@@ -150,6 +166,7 @@ export function useStudio() {
     setPlaying(false);
     setBaseline(null);
     setComparison(null);
+    setStress(null);
   }, []);
 
   const markManual = useCallback((detail: string) => {
@@ -282,6 +299,24 @@ export function useStudio() {
     setCursor(0);
     setPlaying(true);
   }, [result]);
+
+  const applyRepair = useCallback(() => {
+    if (!repair?.found || !repair.commands || !baseline) return;
+    const next = repair.commands.map((command) => handTile(command, "Applied from a verified repair."));
+    setTiles(next);
+    setSelectedId(next[0]?.id ?? null);
+    markManual(repair.label);
+    const runResult = repair.result ?? runProgram(mission, repair.commands);
+    setResult(runResult);
+    setCursor(0);
+    setPlaying(runResult.steps.length > 0);
+    setComparison(compareAttempts(baseline, { commands: repair.commands, result: runResult, source: "manual", label: "Verified repair" }));
+    setStress(null);
+  }, [baseline, markManual, mission, repair]);
+
+  const runStress = useCallback(() => {
+    setStress(stressAddedRacks(mission, commandsOf(tiles)));
+  }, [mission, tiles]);
 
   const resetView = useCallback(() => {
     setCursor(0);
@@ -419,7 +454,12 @@ export function useStudio() {
     setCursor,
     playing,
     comparison,
+    repair,
+    stress,
+    applyRepair,
+    runStress,
     capability,
+    appCheckStatus,
     photo,
     reading,
     readError,
