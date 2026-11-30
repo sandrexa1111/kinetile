@@ -140,3 +140,7 @@ The photograph control accepts PNG and JPEG, including those sequence images and
 - A direct `generateContent` to `gemini-3.5-flash` from this workspace, with no App Check token, returned HTTP 200. The studio then installed “Chicane Navigation” from that model after BFS found a 19-step route. Invalid drafts are still rejected.
 - Recognition accuracy of Nano on the synthetic cards has not been measured. No accuracy number is claimed.
 - The live app is https://kinetile-studio-2026.web.app.
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).
